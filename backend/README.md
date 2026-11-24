@@ -34,7 +34,7 @@ branches) and to Jenkins, where the pipelines defined in the
 2. They create a **project** from one of their repositories and pick a branch. DevFlow picks the
    project's **pipeline** (JTE template) from the repo's language, or they choose one.
 3. The first build creates the project's own **Jenkins job** in that template's folder
-   (`user-apps/<pipeline>/<project id>`). Every build runs it **with the project's repo and
+   (`user-apps/<pipeline>/<app name>`). Every build runs it **with the project's repo and
    branch as parameters**. The JTE pipeline then checks out that repo and builds it.
 4. DevFlow doesn't store build state. Every build read goes to Jenkins, which is the source of truth.
 
@@ -237,7 +237,7 @@ A project looks like:
   "id": "…uuid…", "name": "py-simple", "description": null,
   "repo_url": "https://github.com/ucouldcallmeEL/py-simple", "repo_full_name": "ucouldcallmeEL/py-simple",
   "default_branch": "main", "branch": "main", "is_private": false,
-  "pipeline": "python", "jenkins_job": "user-apps/python/…project uuid…",
+  "pipeline": "python", "jenkins_job": "user-apps/python/hello-world",
   "owner_id": "…uuid…", "team_id": "…uuid…", "created_at": "2026-11-18T10:00:00Z"
 }
 ```
@@ -247,7 +247,7 @@ Without one, it's picked from GitHub's `language` for the repo: Python → `pyth
 TypeScript → `node`, Go → `go`, anything else (or none) → `dockerfile`. It can't be set to `null`.
 
 `jenkins_job` is read-only: the full name of the job DevFlow created for the project
-(`user-apps/<pipeline>/<project id>`), or `null` until the first build.
+(`user-apps/<pipeline>/<app name>`), or `null` until the first build.
 
 ### Builds (needs a token)
 
@@ -273,7 +273,7 @@ Jenkins forgets queue items a few minutes after they start. After that the queue
 
 ```json
 { "number": 7, "status": "running", "started_at": "2026-11-18T10:00:00Z", "duration_ms": 0,
-  "url": "http://localhost:8080/job/user-apps/job/python/job/<project id>/7/" }
+  "url": "http://localhost:8080/job/user-apps/job/python/job/<app name>/7/" }
 ```
 
 `status` is `running`, `success`, `failure`, `unstable`, `aborted` or `not_built`. `duration_ms` is
@@ -300,22 +300,26 @@ carries `Retry-After` (seconds). Request validation errors are FastAPI's standar
 
 ### Job lifecycle
 
-DevFlow creates and owns one job per project, named `user-apps/<pipeline>/<project id>`
-(`app/services/jenkins_jobs.py`). The UUID keeps the name unique, stable across renames, and
-safe in URLs.
+DevFlow creates and owns one job per project, named `user-apps/<pipeline>/<app name>`
+(`app/services/jenkins_jobs.py`). The app name is the project's `name`: a DNS label, unique across
+all users, because it also names the image and (later) the hostname. The job's description
+carries `[devflow-project:<project id>]`, which is how DevFlow tells its jobs from hand-made ones.
 
-- **Created** on the project's first build, from `JOB_CONFIG_XML`: a JTE ad-hoc pipeline with the
-  three parameters below, keeping the last 50 builds and running one build at a time. Creating a
-  project never touches Jenkins, so it works while Jenkins is down. A job deleted by hand on
-  Jenkins is recreated by the next build.
+- **Created** on the project's first build, from `job_config_xml(project)`: a JTE ad-hoc pipeline
+  with the parameters below, keeping the last 50 builds and running one build at a time. A job
+  deleted by hand on Jenkins is recreated by the next build.
+- **Updated** on every later build: its config is rewritten, so new parameters reach old jobs.
+- **Renamed** when the project is renamed (`PATCH name`), keeping its build history. The rename is
+  refused (`409`) if another project has the name or Jenkins already has a job by that name that
+  isn't this project's, and (`502`) if Jenkins can't be asked. A job still named after the project
+  id (created before app names) is renamed on its next build.
 - **Replaced** when the project's `pipeline` changes: the old job is deleted and `jenkins_job`
   is cleared; the next build creates the job in the new folder.
 - **Deleted** with the project.
 
-Deleting is best effort: a Jenkins outage is logged and doesn't block changing or deleting the
-project. DevFlow only ever deletes a job whose name is the one it would create for that project,
-never a job made by hand. Migration 0006 cleared every `jenkins_job` linked before, since those
-jobs were hand-made.
+Creating a project checks that Jenkins has no other job with the name, but goes ahead if Jenkins is
+down; the first build checks again. Deleting is best effort: a Jenkins outage is logged and doesn't
+block changing or deleting the project. DevFlow only ever renames or deletes its own jobs.
 
 **Prerequisite:** the folders `user-apps/python`, `user-apps/node`, `user-apps/go` and
 `user-apps/dockerfile` must exist on Jenkins, each loading its JTE template. DevFlow doesn't create
@@ -331,6 +335,13 @@ Every DevFlow job is a **parameterized** pipeline that accepts:
 | `GIT_REPO_URL` | `https://github.com/<repo_full_name>.git` | JTE `git_checkout` step |
 | `GIT_BRANCH` | the project's `branch` | JTE `git_checkout` step |
 | `GIT_CREDENTIALS_ID` | private repos only: `devflow-github-<owner user id>` | JTE `git_checkout` step, to authenticate the clone |
+| `APP_NAME` | the project's `name` | image tag (`package_image`); later the Helm release and hostname |
+| `DEVFLOW_PROJECT_ID` | the project's id | reports back to DevFlow (`devflow_api`, not implemented yet) |
+| `START_COMMAND` | only when set on the project | the default Dockerfile's `CMD`; else detected from the repo |
+| `PORT` | only when set on the project | the default Dockerfile; else 8000 |
+
+Planned once deploys and stored runs exist: `DEPLOY_ENV`, `DEVFLOW_RUN_ID`, `DEVFLOW_MODULES`.
+The same list is in the JTE repo's `pipeline_templates/user_apps/pipeline_config.groovy`.
 
 The jobs live under the `user-apps` folder in Jenkins. That folder (and its `python`, `node`,
 `go`, ... subfolders) loads pipeline configuration from `pipeline_templates/user_apps` in the JTE
@@ -343,17 +354,18 @@ test, scan, package, deploy.
 api/pipelines.py           trigger_build
   └─ PipelineService.trigger_build(user, project_id)
        ├─ loads the project; 404 if you can't see it, 403 if you don't own it
-       ├─ _ensure_job(project) → "user-apps/python/<project id>"
-       │    ├─ JenkinsClient.job_exists(job); if not, create_job(job, JOB_CONFIG_XML)
+       ├─ _ensure_job(project) → "user-apps/python/<app name>"
+       │    ├─ exists and ours → update_job_config; exists, not ours → 409
+       │    ├─ ours under an old name → rename_job; else create_job(job, job_config_xml(project))
        │    │    (503 if the user-apps/python folder is missing)
        │    └─ saves project.jenkins_job (kept even if the trigger below fails)
-       ├─ _build_params(project) → {"GIT_REPO_URL": ..., "GIT_BRANCH": ...}
+       ├─ _build_params(project) → {"GIT_REPO_URL", "GIT_BRANCH", "APP_NAME", "DEVFLOW_PROJECT_ID", ...}
        ├─ private repo only:
        │    ├─ GitHubService.get_clone_credentials → checks the token on GitHub, returns (login, token)
        │    ├─ JenkinsClient.put_credentials("devflow-github-<owner id>", login, token)
        │    └─ params["GIT_CREDENTIALS_ID"] = "devflow-github-<owner id>"
        └─ JenkinsClient.trigger_build(job, params)
-            POST /job/user-apps/job/python/job/<project id>/buildWithParameters
+            POST /job/user-apps/job/python/job/<app name>/buildWithParameters
             ← 201, Location: /queue/item/42/        → returns 42
 ```
 

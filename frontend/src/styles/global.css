@@ -1291,6 +1291,22 @@ summary::-webkit-details-marker {
   font-weight: 600;
   color: var(--color-on-surface);
 }
+.choice-card.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.choice-card.is-disabled:hover { background: none; }
+.choice-card__badge {
+  margin-left: 0.375rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  color: var(--color-neutral);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
 .choice-card.is-selected .choice-card__title {
   color: var(--color-primary);
 }
@@ -3169,6 +3185,13 @@ summary::-webkit-details-marker {
   border-color: var(--color-danger-soft);
   color: var(--color-danger);
 }
+.stage-card--skipped {
+  background: var(--color-neutral-soft);
+  border-color: var(--color-neutral-soft);
+  border-style: dashed;
+  color: var(--color-neutral);
+}
+.stage-progress__skip { margin-top: 0.75rem; }
 .stage-card--aborted {
   background: var(--color-neutral-soft);
   border-color: var(--color-neutral-soft);

@@ -45,7 +45,50 @@ async def test_job_exists(respond, status: int, exists: bool) -> None:
     assert await _client().job_exists(JOB) is exists
     assert seen[0].method == "GET"
     assert seen[0].url.path == f"{JOB_URL}api/json"
-    assert seen[0].url.params["tree"] == "name"
+    assert seen[0].url.params["tree"] == "description"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("body", "description"), [({"description": "hi"}, "hi"), ({"description": None}, "")])
+async def test_get_job_description(respond, body: dict, description: str) -> None:
+    respond(lambda request: httpx.Response(200, json=body))
+    assert await _client().get_job_description(JOB) == description
+
+
+@pytest.mark.asyncio
+async def test_update_job_config_posts_to_the_jobs_config(respond) -> None:
+    seen = respond(lambda request: httpx.Response(200))
+    await _client().update_job_config(JOB, "<flow-definition/>")
+    assert seen[0].method == "POST"
+    assert seen[0].url.path == f"{JOB_URL}config.xml"
+    assert seen[0].content == b"<flow-definition/>"
+
+
+@pytest.mark.asyncio
+async def test_rename_job_confirms_the_new_name_exists(respond) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("confirmRename"):
+            return httpx.Response(302, headers={"Location": "http://jenkins.test/job/x/"})
+        return httpx.Response(200, json={"description": ""})
+
+    seen = respond(handler)
+    await _client().rename_job(JOB, "my-shop")
+    assert seen[0].method == "POST"
+    assert seen[0].url.path == f"{JOB_URL}confirmRename"
+    assert seen[0].url.params["newName"] == "my-shop"
+    assert seen[1].url.path == "/job/user-apps/job/python/job/my-shop/api/json"
+
+
+@pytest.mark.asyncio
+async def test_rename_job_that_didnt_happen_raises(respond) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("confirmRename"):
+            return httpx.Response(302)
+        return httpx.Response(404)
+
+    respond(handler)
+    with pytest.raises(JenkinsError):
+        await _client().rename_job(JOB, "my-shop")
 
 
 @pytest.mark.asyncio

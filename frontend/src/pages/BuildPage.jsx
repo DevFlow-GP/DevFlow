@@ -53,7 +53,7 @@ function BuildView({ project, number }) {
                 {rerunError}
               </Alert>
             )}
-            <StageProgress stages={stageStates(parsed.stages, build)} />
+            <StageProgress stages={stageStates(parsed.stages, build, parsed.skipped)} />
             <LogsPanel
               lines={parsed.lines}
               stages={parsed.stages}

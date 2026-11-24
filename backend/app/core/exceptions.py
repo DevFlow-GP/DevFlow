@@ -150,6 +150,26 @@ class ProjectAlreadyExistsError(AppError):
         super().__init__("You already have a project for this repository")
 
 
+class ProjectNameTakenError(AppError):
+    status_code = 409
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            f"The name '{name}' is already taken. App names are unique across DevFlow "
+            "because they name the app's Jenkins job, image and domain."
+        )
+
+
+class JenkinsJobExistsError(AppError):
+    status_code = 409
+
+    def __init__(self, job: str) -> None:
+        super().__init__(
+            f"Jenkins already has a job called {job} that isn't this project's. "
+            "Choose another name."
+        )
+
+
 class EmailVerificationTokenInvalidError(AppError):
     status_code = 400
 

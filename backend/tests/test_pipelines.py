@@ -10,7 +10,7 @@ from app.integrations.jenkins import JenkinsError, job_path
 from app.models.project import Pipeline, Project
 from app.models.team import user_teams
 from app.models.user import User
-from app.services.jenkins_jobs import JOB_CONFIG_XML, pipeline_for_language
+from app.services.jenkins_jobs import ownership_marker, pipeline_for_language
 from tests.conftest import auth_header, connect_github, register_user, user_id
 from tests.fakes import FakeGitHubClient, FakeJenkinsClient, make_build, make_repo
 
@@ -40,7 +40,7 @@ async def _project(
 
 
 def _job(project: dict) -> str:
-    return f"user-apps/{project['pipeline']}/{project['id']}"
+    return f"user-apps/{project['pipeline']}/{project['name']}"
 
 
 async def _trigger(client: AsyncClient, token: str, project: dict) -> int:
@@ -87,12 +87,15 @@ async def test_first_build_creates_the_job(
 ) -> None:
     token, project = await _project(client, fake_github)
     assert project["jenkins_job"] is None
-    job = f"user-apps/python/{project['id']}"
+    job = "user-apps/python/hello-world"
 
     queue_id = await _trigger(client, token, project)
 
     assert job in jenkins.jobs
-    assert jenkins.created_configs[job] == JOB_CONFIG_XML
+    config = jenkins.created_configs[job]
+    assert ownership_marker(uuid.UUID(project["id"])) in config
+    for parameter in ("GIT_REPO_URL", "APP_NAME", "DEVFLOW_PROJECT_ID", "START_COMMAND", "PORT"):
+        assert f"<name>{parameter}</name>" in config
     assert jenkins.queue[queue_id].job_path == job_path(job)
     assert (await _get_project(client, token, project))["jenkins_job"] == job
 
@@ -188,6 +191,8 @@ async def test_trigger_build_then_follow_it_to_completion(
     assert jenkins.params[queue_id] == {
         "GIT_REPO_URL": f"https://github.com/{project['repo_full_name']}.git",
         "GIT_BRANCH": project["branch"],
+        "APP_NAME": "hello-world",
+        "DEVFLOW_PROJECT_ID": project["id"],
     }
     assert jenkins.credentials == {}
 
@@ -373,7 +378,7 @@ async def test_changing_pipeline_deletes_old_job(
     assert jenkins.deleted_jobs == [old_job]
 
     await _trigger(client, token, patched.json())
-    new_job = f"user-apps/go/{project['id']}"
+    new_job = "user-apps/go/hello-world"
     assert new_job in jenkins.jobs
     assert (await _get_project(client, token, project))["jenkins_job"] == new_job
 
@@ -492,6 +497,8 @@ async def test_private_repo_build_on_new_job(
     assert jenkins.params[queue_id] == {
         "GIT_REPO_URL": "https://github.com/octocat/hello-world.git",
         "GIT_BRANCH": "main",
+        "APP_NAME": "hello-world",
+        "DEVFLOW_PROJECT_ID": project["id"],
         "GIT_CREDENTIALS_ID": credential_id,
     }
 

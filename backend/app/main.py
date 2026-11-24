@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.auth import router as auth_router
+from app.api.catalog import router as catalog_router
 from app.api.github import router as github_router
 from app.api.health import router as health_router
 from app.api.pipelines import router as pipelines_router
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     application.include_router(github_router)
     application.include_router(projects_router)
     application.include_router(pipelines_router)
+    application.include_router(catalog_router)
     application.include_router(session_router)
     application.include_router(users_router)
     application.add_exception_handler(AppError, _app_error_handler)

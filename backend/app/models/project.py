@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,7 +27,10 @@ class Project(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "projects"
     __table_args__ = (UniqueConstraint("owner_id", "github_repo_id"),)
 
-    name: Mapped[str] = mapped_column(String(255))
+    # The app name: unique across DevFlow, because it names the project's
+    # Jenkins job, its image tag and (once deploys exist) its hostname.
+    # A DNS label: lowercase letters, digits and '-', at most 63 characters.
+    name: Mapped[str] = mapped_column(String(63), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     repo_url: Mapped[str | None] = mapped_column(String(2048))
     # GitHub's numeric id survives repo renames/transfers; full_name is for display/API calls.
@@ -42,6 +45,11 @@ class Project(UUIDPrimaryKeyMixin, Base):
     # Full name of the Jenkins job DevFlow created for this project (see
     # app/services/jenkins_jobs.py). None until the first build.
     jenkins_job: Mapped[str | None] = mapped_column(String(255))
+    # How the built container starts the app; None lets the pipeline detect it
+    # (the repo's Procfile web: line, main.py or app.py).
+    start_command: Mapped[str | None] = mapped_column(String(1000))
+    # Port the app listens on; None means the pipeline's default (8000).
+    port: Mapped[int | None] = mapped_column(Integer)
     owner_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),
         index=True,

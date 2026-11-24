@@ -14,6 +14,12 @@ os.environ["FRONTEND_URL"] = "http://frontend.test"
 os.environ["GITHUB_CLIENT_ID"] = "test-client-id"
 os.environ["GITHUB_CLIENT_SECRET"] = "test-client-secret"
 os.environ["GITHUB_REDIRECT_URI"] = "http://testserver/github/callback"
+# Never reach a real Jenkins or the real JTE repo from .env; tests use fakes.
+os.environ["JENKINS_URL"] = ""
+os.environ["JENKINS_USER"] = ""
+os.environ["JENKINS_TOKEN"] = ""
+os.environ["JTE_TEMPLATE_URL"] = ""
+os.environ["APPS_DOMAIN"] = ""
 
 from cryptography.fernet import Fernet
 

@@ -5,8 +5,8 @@
  * - the DevFlow backend (VITE_API_BASE_URL, default http://localhost:8000) for
  *   everything it already supports;
  * - static JSON in /public/api for page copy the backend doesn't serve (landing
- *   page, auth page copy, and the New Project form's framework, environment and
- *   module options).
+ *   page, auth page copy, and the New Project form's environment and module
+ *   options, which have no backend support yet).
  */
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '');
@@ -189,14 +189,26 @@ export const api = {
   getProjects: () => request('GET', '/projects'),
   getProject: (id) => request('GET', `/projects/${id}`),
   /**
-   * `pipeline` (python | node | go | dockerfile) is sent for the per-project Jenkins
-   * jobs change; until the backend has that field it ignores it.
+   * `name` is the app name (unique across DevFlow); `pipeline` is python | node | go | dockerfile.
+   * `startCommand` / `port` left out let the pipeline detect the command and use port 8000.
    */
-  createProject: ({ repoFullName, name, branch, pipeline }) =>
-    request('POST', '/projects', { body: { repo_full_name: repoFullName, name, branch, pipeline } }),
-  /** Only the fields given change: { name, description, branch, jenkins_job }. */
+  createProject: ({ repoFullName, name, branch, pipeline, startCommand, port }) =>
+    request('POST', '/projects', {
+      body: { repo_full_name: repoFullName, name, branch, pipeline, start_command: startCommand, port },
+    }),
+  /**
+   * Only the fields given change: { name, description, branch, pipeline, start_command, port }.
+   * A new name also renames the project's Jenkins job; it's refused if the name is taken.
+   */
   updateProject: (id, fields) => request('PATCH', `/projects/${id}`, { body: fields }),
   deleteProject: (id) => request('DELETE', `/projects/${id}`),
+
+  /**
+   * What a new project can be built with: { pipelines: [{ id, name, description, supported }],
+   * stages, template, template_error, language_pipelines, apps_domain }. `stages` and
+   * `template` come from the JTE pipeline template; null (with template_error) if unreadable.
+   */
+  getPipelineCatalog: () => request('GET', '/pipelines'),
 
   // Builds (Jenkins). A trigger is queued first: poll the queue item for the build number.
   /** Resolves with { queue_id }. */
@@ -225,6 +237,7 @@ export const api = {
 
   // Mock data (not served by the backend yet)
   getLandingContent: () => getMock(MOCK_ENDPOINTS.landing),
+  /** { environments, modules }: shown on the New Project form, not saved yet. */
   getNewProjectOptions: () => getMock(MOCK_ENDPOINTS.newProject),
   getAuthContent: () => getMock(MOCK_ENDPOINTS.auth),
 };

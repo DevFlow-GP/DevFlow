@@ -10,14 +10,14 @@ from app.models.team import Team, user_teams
 from app.models.user import User
 from app.services.jenkins_jobs import job_name
 from tests.conftest import auth_header, connect_github, register_user
-from tests.fakes import FakeGitHubClient, make_repo
+from tests.fakes import FakeGitHubClient, FakeJenkinsClient, make_repo
 
 PUBLIC_REPO = make_repo(101, "octocat/hello-world", description="My first repo")
 PRIVATE_REPO = make_repo(202, "octocat/secret-app", private=True)
 
 
 @pytest.fixture
-def repos(fake_github: FakeGitHubClient) -> FakeGitHubClient:
+def repos(fake_github: FakeGitHubClient, fake_jenkins: FakeJenkinsClient) -> FakeGitHubClient:
     fake_github.repos = [PUBLIC_REPO, PRIVATE_REPO]
     return fake_github
 
@@ -76,8 +76,8 @@ async def test_create_project_with_custom_name_and_description(
     repos: FakeGitHubClient,
 ) -> None:
     token = await _connected_user(client, repos)
-    project = await _create(client, token, name="Website", description=None)
-    assert project["name"] == "Website"
+    project = await _create(client, token, name="website", description=None)
+    assert project["name"] == "website"
     assert project["description"] is None
 
 
@@ -375,9 +375,10 @@ async def test_update_pipeline(
     assert cleared.status_code == 422
 
 
-def test_job_name_is_template_folder_and_project_id() -> None:
-    project = Project(id=uuid.UUID("3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"), pipeline=Pipeline.python)
-    assert job_name(project) == "user-apps/python/3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"
+def test_job_name_is_template_folder_and_app_name() -> None:
+    project = Project(id=uuid.uuid4(), name="my-shop", pipeline=Pipeline.python)
+    assert job_name(project) == "user-apps/python/my-shop"
+    assert job_name(project, name="shop", pipeline=Pipeline.go) == "user-apps/go/shop"
 
 
 # --- update / delete -------------------------------------------------------------
@@ -393,11 +394,11 @@ async def test_owner_can_update_project(
 
     response = await client.patch(
         f"/projects/{project['id']}",
-        json={"name": "Renamed", "description": None},
+        json={"name": "renamed", "description": None},
         headers=auth_header(token),
     )
     assert response.status_code == 200
-    assert response.json()["name"] == "Renamed"
+    assert response.json()["name"] == "renamed"
     assert response.json()["description"] is None
     assert response.json()["repo_full_name"] == "octocat/hello-world"
 
@@ -412,7 +413,7 @@ async def test_update_only_changes_fields_sent(
 
     response = await client.patch(
         f"/projects/{project['id']}",
-        json={"name": "Renamed"},
+        json={"name": "renamed"},
         headers=auth_header(token),
     )
     assert response.json()["description"] == "My first repo"

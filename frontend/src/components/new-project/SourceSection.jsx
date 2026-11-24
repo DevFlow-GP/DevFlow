@@ -80,9 +80,10 @@ export default function SourceSection({
       )}
 
       {source === 'paste' && (
-        <FormField label="Inline Application Entrypoint (e.g., main.go or server.js)" htmlFor={codeId} className="field--mono">
+        <FormField label="Inline Application Entrypoint (e.g., main.py)" htmlFor={codeId} className="field--mono">
           <textarea
             id={codeId}
+            placeholder="Paste your code here"
             className="code-editor dark-scroll"
             rows={6}
             spellCheck={false}

@@ -49,6 +49,10 @@ class ProjectRepository:
             )
         )
 
+    async def get_by_name(self, name: str) -> Project | None:
+        """Any user's project: app names are unique across DevFlow."""
+        return await self._session.scalar(select(Project).where(Project.name == name))
+
     async def first_team_id(self, user_id: uuid.UUID) -> uuid.UUID | None:
         # Prototype: a company user is in exactly one team (the company's Default team).
         return await self._session.scalar(

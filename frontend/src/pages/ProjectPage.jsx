@@ -3,7 +3,6 @@ import { useLocation, useParams } from 'react-router-dom';
 import Page from '../components/layout/Page';
 import PageHeader from '../components/layout/PageHeader';
 import BuildHistory from '../components/project/BuildHistory';
-import LinkJenkinsJob from '../components/project/LinkJenkinsJob';
 import ProjectSettings from '../components/project/ProjectSettings';
 import ProjectSideNav from '../components/project/ProjectSideNav';
 import QueuedBuildBanner from '../components/project/QueuedBuildBanner';
@@ -65,8 +64,6 @@ function ProjectOverview({ project: initialProject }) {
     intervalMs: 3000,
     shouldPoll: (data) => Boolean(queueId) || Boolean(data?.some(isBuildActive)),
   });
-  // 409: the project has no Jenkins job yet.
-  const notLinked = builds.error?.status === 409;
 
   const runBuild = async () => {
     setTriggering(true);
@@ -85,7 +82,7 @@ function ProjectOverview({ project: initialProject }) {
   const onStarted = useCallback(() => refresh(), [refresh]);
   const onQueueDone = useCallback(() => setQueueId(null), []);
 
-  const onLinked = (updated) => {
+  const onSaved = (updated) => {
     setProject(updated);
     builds.reload();
   };
@@ -112,7 +109,7 @@ function ProjectOverview({ project: initialProject }) {
               </span>
             }
             actions={
-              <Button icon="play_arrow" onClick={runBuild} disabled={triggering || Boolean(queueId) || notLinked}>
+              <Button icon="play_arrow" onClick={runBuild} disabled={triggering || Boolean(queueId)}>
                 {triggering ? 'Starting…' : 'Run build'}
               </Button>
             }
@@ -136,7 +133,6 @@ function ProjectOverview({ project: initialProject }) {
               onDone={onQueueDone}
             />
           )}
-          {notLinked && <LinkJenkinsJob project={project} onLinked={onLinked} />}
 
           {builds.data && <BuildMetrics project={project} builds={builds.data} />}
 
@@ -149,13 +145,9 @@ function ProjectOverview({ project: initialProject }) {
                 </span>
               )}
             </div>
-            {notLinked ? (
-              <div className="card__body text-muted">Link a Jenkins job above to see builds.</div>
-            ) : (
-              <AsyncContent state={builds} loadingLabel="Loading builds from Jenkins…">
-                {(rows) => <BuildHistory projectId={project.id} builds={rows} />}
-              </AsyncContent>
-            )}
+            <AsyncContent state={builds} loadingLabel="Loading builds from Jenkins…">
+              {(rows) => <BuildHistory projectId={project.id} builds={rows} />}
+            </AsyncContent>
           </div>
 
           <Card padding="lg">
@@ -166,7 +158,7 @@ function ProjectOverview({ project: initialProject }) {
             />
           </Card>
 
-          <ProjectSettings project={project} onSaved={onLinked} />
+          <ProjectSettings project={project} onSaved={onSaved} />
         </div>
       </main>
     </>

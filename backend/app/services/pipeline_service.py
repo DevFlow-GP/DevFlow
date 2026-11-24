@@ -3,6 +3,7 @@ import uuid
 from app.core.exceptions import (
     BuildNotFoundError,
     GitHubNotConfiguredError,
+    JenkinsJobExistsError,
     JenkinsPipelineNotSetUpError,
     JenkinsUnavailableError,
     PermissionDeniedError,
@@ -19,7 +20,7 @@ from app.models.project import Project
 from app.models.user import User
 from app.repositories.project_repository import ProjectRepository
 from app.services.github_service import GitHubService
-from app.services.jenkins_jobs import JOB_CONFIG_XML, job_name
+from app.services.jenkins_jobs import is_project_job, job_config_xml, job_name
 
 
 def clone_credentials_id(user: User) -> str:
@@ -130,21 +131,47 @@ class PipelineService:
         return project
 
     async def _ensure_job(self, project: Project) -> str:
-        """Create the project's job if it doesn't exist (first build, or deleted by hand).
+        """Make sure the project's job exists, named after the app, with the
+        current parameters; returns its name.
+
+        - No job yet (first build, or deleted by hand): create it.
+        - The project's job under an older name (renamed while Jenkins was
+          unreachable, or named after the project id before app names): rename it.
+        - A job with the app's name that isn't this project's: refuse.
+        - Otherwise rewrite its config, so new job parameters reach old jobs.
 
         The saved jenkins_job is kept even if the trigger then fails: the job exists.
         """
         job = job_name(project)
+        config = job_config_xml(project)
         try:
-            if not await self._jenkins.job_exists(job):
-                if not await self._jenkins.create_job(job, JOB_CONFIG_XML):
-                    raise JenkinsPipelineNotSetUpError(project.pipeline)
+            description = await self._jenkins.get_job_description(job)
+            if description is not None:
+                if not is_project_job(job, description, project):
+                    raise JenkinsJobExistsError(job)
+                await self._jenkins.update_job_config(job, config)
+            elif await self._rename_old_job(project, job):
+                await self._jenkins.update_job_config(job, config)
+            elif not await self._jenkins.create_job(job, config):
+                raise JenkinsPipelineNotSetUpError(project.pipeline)
         except JenkinsError as exc:
             raise JenkinsUnavailableError() from exc
         if project.jenkins_job != job:
             project.jenkins_job = job
             await self._projects.save(project)
         return job
+
+    async def _rename_old_job(self, project: Project, job: str) -> bool:
+        """Rename the project's job from its saved name to `job`, if it's still
+        there under that name in the same folder; returns whether it did."""
+        old = project.jenkins_job
+        if old is None or old == job or old.rpartition("/")[0] != job.rpartition("/")[0]:
+            return False
+        description = await self._jenkins.get_job_description(old)
+        if description is None or not is_project_job(old, description, project):
+            return False
+        await self._jenkins.rename_job(old, job.rpartition("/")[2])
+        return True
 
     async def _push_clone_credentials(self, owner: User, project: Project) -> str:
         """Store the owner's current GitHub token in Jenkins; returns the credential id.
@@ -170,12 +197,19 @@ class PipelineService:
 
     @staticmethod
     def _build_params(project: Project) -> dict[str, str]:
-        """What the JTE user-app jobs check out (see JTE's git_checkout step).
+        """The build's parameters; the full contract is in jenkins_jobs.py.
 
-        Every DevFlow job declares these parameters (JOB_CONFIG_XML), plus
-        GIT_CREDENTIALS_ID, which trigger_build adds for private repos.
+        GIT_CREDENTIALS_ID is added by trigger_build, for private repos only.
         """
-        return {
+        params = {
             "GIT_REPO_URL": f"https://github.com/{project.repo_full_name}.git",
             "GIT_BRANCH": project.branch,
+            "APP_NAME": project.name,
+            "DEVFLOW_PROJECT_ID": str(project.id),
         }
+        # Unset: the job's defaults apply (the pipeline detects the command; port 8000).
+        if project.start_command:
+            params["START_COMMAND"] = project.start_command
+        if project.port:
+            params["PORT"] = str(project.port)
+        return params

@@ -213,6 +213,9 @@ class FakeJenkinsClient(JenkinsClient):
         # Every create_job call, including ones for a missing folder.
         self.create_calls: list[str] = []
         self.deleted_jobs: list[str] = []
+        self.config_updates: list[str] = []
+        # (old job, new short name) per rename_job call.
+        self.renames: list[tuple[str, str]] = []
         self._next_queue_id = 1
 
     def start(self, queue_id: int, job: str) -> int:
@@ -264,14 +267,41 @@ class FakeJenkinsClient(JenkinsClient):
         self._check()
         return job in self.jobs
 
+    async def get_job_description(self, job: str) -> str | None:
+        self._check()
+        if job not in self.jobs:
+            return None
+        # Jobs a test adds by hand (not through create_job) have no description.
+        match = re.search(r"<description>(.*?)</description>", self.created_configs.get(job, ""))
+        return match.group(1) if match else ""
+
     async def create_job(self, job: str, config_xml: str) -> bool:
         self._check()
         self.create_calls.append(job)
         if job.rpartition("/")[0] not in self.folders:
             return False
-        self.jobs.setdefault(job, [])
-        self.created_configs[job] = config_xml
+        if job not in self.jobs:
+            self.jobs[job] = []
+            self.created_configs[job] = config_xml
         return True
+
+    async def update_job_config(self, job: str, config_xml: str) -> None:
+        self._check()
+        assert job in self.jobs, f"update of missing job {job}"
+        self.created_configs[job] = config_xml
+        self.config_updates.append(job)
+
+    async def rename_job(self, job: str, new_name: str) -> None:
+        self._check()
+        new_job = f"{job.rpartition('/')[0]}/{new_name}"
+        assert job in self.jobs and new_job not in self.jobs
+        self.jobs[new_job] = self.jobs.pop(job)
+        if job in self.created_configs:
+            self.created_configs[new_job] = self.created_configs.pop(job)
+        for (log_job, number) in list(self.logs):
+            if log_job == job:
+                self.logs[(new_job, number)] = self.logs.pop((log_job, number))
+        self.renames.append((job, new_name))
 
     async def delete_job(self, job: str) -> None:
         self._check()
@@ -292,3 +322,17 @@ class FakeJenkinsClient(JenkinsClient):
     def _check(self) -> None:
         if self.unavailable:
             raise JenkinsError("Could not reach Jenkins")
+
+
+class FakeJteTemplateSource:
+    """Serves a fixed template, or fails like an unreachable URL."""
+
+    def __init__(self, template: str | None) -> None:
+        self.template = template
+
+    async def get_template(self) -> str:
+        from app.integrations.jte import JteTemplateError
+
+        if self.template is None:
+            raise JteTemplateError("Could not reach the pipeline template")
+        return self.template

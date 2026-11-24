@@ -8,9 +8,15 @@ import { useSession } from '../context/SessionContext';
 import useApi from '../hooks/useApi';
 import { api } from '../services/api';
 
+/** The pipelines and their stages come from the backend; environments and modules are still mock data. */
+async function loadOptions() {
+  const [catalog, extras] = await Promise.all([api.getPipelineCatalog(), api.getNewProjectOptions()]);
+  return { catalog, ...extras };
+}
+
 export default function NewProjectPage() {
   const { workspace } = useSession();
-  const state = useApi(api.getNewProjectOptions);
+  const state = useApi(loadOptions);
 
   return (
     <Page variant="muted">

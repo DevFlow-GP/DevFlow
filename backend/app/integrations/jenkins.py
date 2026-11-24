@@ -146,11 +146,42 @@ class JenkinsClient:
         return response.text
 
     async def job_exists(self, job: str) -> bool:
-        response = await self._request("GET", f"{job_path(job)}api/json", params={"tree": "name"})
+        return await self.get_job_description(job) is not None
+
+    async def get_job_description(self, job: str) -> str | None:
+        """The job's description ("" if it has none); None if the job doesn't exist."""
+        response = await self._request(
+            "GET", f"{job_path(job)}api/json", params={"tree": "description"}
+        )
         if response.status_code == 404:
-            return False
+            return None
         self._expect_ok(response)
-        return True
+        return response.json().get("description") or ""
+
+    async def update_job_config(self, job: str, config_xml: str) -> None:
+        """Replace an existing job's config.xml, e.g. to add new build parameters."""
+        response = await self._request(
+            "POST",
+            f"{job_path(job)}config.xml",
+            content=config_xml,
+            headers={"Content-Type": "application/xml"},
+        )
+        self._expect_ok(response)
+
+    async def rename_job(self, job: str, new_name: str) -> None:
+        """Rename `job` within its folder; its builds keep their history.
+
+        Callers check first that no job is called `new_name` there.
+        """
+        response = await self._request(
+            "POST", f"{job_path(job)}confirmRename", params={"newName": new_name}
+        )
+        # Jenkins answers a successful rename with a redirect to the renamed job.
+        if not 200 <= response.status_code < 400:
+            raise JenkinsError(f"Renaming a job returned HTTP {response.status_code}")
+        parent = job.rpartition("/")[0]
+        if not await self.job_exists(f"{parent}/{new_name}" if parent else new_name):
+            raise JenkinsError("Jenkins did not rename the job")
 
     async def create_job(self, job: str, config_xml: str) -> bool:
         """Create `job` from `config_xml`; False if its parent folder doesn't exist.

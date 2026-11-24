@@ -8,16 +8,26 @@ import Modal from '../ui/Modal';
 import Select from '../ui/Select';
 import { ROUTES } from '../../config/navigation';
 import { api } from '../../services/api';
+import { APP_NAME_MAX_LENGTH, APP_NAME_RULES, isValidAppName } from '../../utils/appName';
 
-/** Rename, change branch or Jenkins job, delete. Only the owner can save; others get the API's 403 message. */
+/**
+ * Rename, change branch, start command and port, delete. Only the owner can save;
+ * others get the API's 403 message.
+ *
+ * The name is the app name, which is also the Jenkins job's name: renaming
+ * renames the job on Jenkins, and the backend refuses a name that another
+ * project or another Jenkins job already uses.
+ */
 export default function ProjectSettings({ project, onSaved }) {
   const navigate = useNavigate();
   const nameId = useId();
   const branchId = useId();
-  const jobId = useId();
+  const startId = useId();
+  const portId = useId();
   const [name, setName] = useState(project.name);
   const [branch, setBranch] = useState(project.branch);
-  const [job, setJob] = useState(project.jenkins_job ?? '');
+  const [startCommand, setStartCommand] = useState(project.start_command ?? '');
+  const [port, setPort] = useState(project.port ? String(project.port) : '');
   const [branches, setBranches] = useState([project.branch]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
@@ -42,10 +52,19 @@ export default function ProjectSettings({ project, onSaved }) {
     };
   }, [project.repo_full_name, project.branch]);
 
+  const trimmedName = name.trim();
+  const nameError = trimmedName && !isValidAppName(trimmedName) ? APP_NAME_RULES : null;
+  const usesStartCommand = project.pipeline !== 'dockerfile';
+
   const changed = {};
-  if (name.trim() && name.trim() !== project.name) changed.name = name.trim();
+  if (trimmedName && trimmedName !== project.name) changed.name = trimmedName;
   if (branch !== project.branch) changed.branch = branch;
-  if (job.trim() !== (project.jenkins_job ?? '')) changed.jenkins_job = job.trim() || null;
+  if (usesStartCommand && startCommand.trim() !== (project.start_command ?? '')) {
+    changed.start_command = startCommand.trim() || null;
+  }
+  if (usesStartCommand && (port ? Number(port) : null) !== (project.port ?? null)) {
+    changed.port = port ? Number(port) : null;
+  }
   const dirty = Object.keys(changed).length > 0;
 
   const save = async (event) => {
@@ -54,7 +73,8 @@ export default function ProjectSettings({ project, onSaved }) {
     setMessage(null);
     try {
       onSaved(await api.updateProject(project.id, changed));
-      setMessage({ tone: 'success', icon: 'check_circle', title: 'Saved', text: 'Project settings updated.' });
+      const text = changed.name && project.jenkins_job ? 'Saved, and the Jenkins job was renamed.' : 'Project settings updated.';
+      setMessage({ tone: 'success', icon: 'check_circle', title: 'Saved', text });
     } catch (err) {
       setMessage({ tone: 'error', icon: 'error', title: "Couldn't save", text: err.message });
     } finally {
@@ -85,21 +105,66 @@ export default function ProjectSettings({ project, onSaved }) {
         </Alert>
       )}
       <form className="form" onSubmit={save}>
-        <FormField label="Name" htmlFor={nameId}>
-          <input id={nameId} className="input" value={name} maxLength={255} onChange={(e) => setName(e.target.value)} />
+        <FormField
+          label="App name"
+          htmlFor={nameId}
+          hint={
+            nameError ? (
+              <span className="text-error">{nameError}</span>
+            ) : (
+              'Unique across DevFlow. Renaming also renames the Jenkins job; a name already in use is refused.'
+            )
+          }
+        >
+          <input
+            id={nameId}
+            className="input input--mono"
+            value={name}
+            maxLength={APP_NAME_MAX_LENGTH}
+            autoCapitalize="off"
+            spellCheck={false}
+            aria-invalid={Boolean(nameError)}
+            onChange={(e) => setName(e.target.value)}
+          />
         </FormField>
         <FormField label="Branch to build" htmlFor={branchId} hint="Checked on GitHub when you save.">
           <Select id={branchId} options={branches} value={branch} onChange={(e) => setBranch(e.target.value)} />
         </FormField>
-        <FormField
-          label="Jenkins job"
-          htmlFor={jobId}
-          hint="Temporary: DevFlow will create and manage a job per project. Leave empty to unlink."
-        >
-          <input id={jobId} className="input input--mono" value={job} onChange={(e) => setJob(e.target.value)} />
+        {usesStartCommand && (
+          <>
+            <FormField
+              label="Start command"
+              htmlFor={startId}
+              hint="Used when the repo has no Dockerfile. Empty: the Procfile's web: line, else main.py or app.py."
+            >
+              <input
+                id={startId}
+                className="input input--mono"
+                placeholder="uvicorn main:app --host 0.0.0.0 --port $PORT"
+                maxLength={1000}
+                value={startCommand}
+                onChange={(e) => setStartCommand(e.target.value)}
+              />
+            </FormField>
+            <FormField label="Port" htmlFor={portId} hint="Empty: 8000.">
+              <input
+                id={portId}
+                type="number"
+                className="input input--mono"
+                placeholder="8000"
+                min={1}
+                max={65535}
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+              />
+            </FormField>
+          </>
+        )}
+        <FormField label="Jenkins job" hint="Created by DevFlow on the first build and named after the app.">
+          <code>{project.jenkins_job ?? 'Not created yet'}</code>
         </FormField>
         <div className="button-row">
-          <Button type="submit" icon="save" disabled={!dirty || saving}>
+          <Button type="submit" icon="save" disabled={!dirty || Boolean(nameError) || saving}>
             {saving ? 'Saving…' : 'Save changes'}
           </Button>
         </div>
@@ -109,7 +174,8 @@ export default function ProjectSettings({ project, onSaved }) {
         <div>
           <div className="danger-zone__title">Delete this project</div>
           <p className="text-muted danger-zone__text">
-            Removes the project from DevFlow. The GitHub repository and past Jenkins builds aren't touched.
+            Removes the project from DevFlow and deletes its Jenkins job with its build history. The GitHub repository
+            isn&apos;t touched.
           </p>
         </div>
         <Button variant="danger" icon="delete" onClick={() => setConfirmOpen(true)}>

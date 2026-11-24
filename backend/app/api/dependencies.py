@@ -20,6 +20,7 @@ from app.core.security import decode_access_token, issued_before
 from app.integrations.email import ConsoleEmailSender, EmailSender, SmtpEmailSender
 from app.integrations.github import GitHubClient
 from app.integrations.jenkins import JenkinsClient
+from app.integrations.jte import JteTemplateSource
 from app.models.user import User, UserRole
 from app.repositories.github_connection_repository import GitHubConnectionRepository
 from app.repositories.project_repository import ProjectRepository
@@ -146,6 +147,12 @@ def get_optional_jenkins_client() -> JenkinsClient | None:
         return get_jenkins_client()
     except JenkinsNotConfiguredError:
         return None
+
+
+def get_jte_template_source() -> JteTemplateSource | None:
+    """None when JTE_TEMPLATE_URL isn't set. Overridden with a fake in tests."""
+    url = get_settings().jte_template_url
+    return JteTemplateSource(url) if url else None
 
 
 def get_pipeline_service(

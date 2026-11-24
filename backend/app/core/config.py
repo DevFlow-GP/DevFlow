@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     jenkins_user: str | None = None
     jenkins_token: str | None = None
 
+    # The JTE template user-app builds run (pipeline_templates/user_apps/Jenkinsfile),
+    # read for the stages the New Project form shows. Optional: without it the
+    # form says the stages couldn't be loaded.
+    jte_template_url: str | None = None
+    # Apps will be served at <app name>.<apps_domain>. Optional until deploys exist.
+    apps_domain: str | None = None
+
     # Emails (verification, password reset). "console" logs them instead of
     # sending, for local development; "smtp" sends through the server below.
     email_backend: Literal["console", "smtp"] = "console"
@@ -59,6 +66,8 @@ class Settings(BaseSettings):
         "jenkins_url",
         "jenkins_user",
         "jenkins_token",
+        "jte_template_url",
+        "apps_domain",
         "smtp_host",
         "smtp_username",
         "smtp_password",

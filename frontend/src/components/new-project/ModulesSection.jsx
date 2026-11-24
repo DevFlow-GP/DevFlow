@@ -6,7 +6,7 @@ export default function ModulesSection({ modules, selected, onToggle }) {
     <FormSection
       step={4}
       title="Managed Infrastructure Modules"
-      description="Provision collocated stateful engines with automatic connection strings."
+      description="Not saved yet: managed modules arrive with deploys. Pick what you'll need."
     >
       <div className="check-grid">
         {modules.map((module) => (
