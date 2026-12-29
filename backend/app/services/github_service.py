@@ -11,7 +11,9 @@ from app.core.exceptions import (
     GitHubReauthorizationRequiredError,
     GitHubUnavailableError,
     InvalidTokenError,
+    PushBuildsNotConfiguredError,
     RepositoryNotAccessibleError,
+    WebhookNotAllowedError,
 )
 from app.core.security import (
     SecretDecryptionError,
@@ -222,6 +224,30 @@ class GitHubService:
         await self.get_repository(user, full_name)
         connection = await self._require_connection(user)
         return connection.github_login, decrypt_secret(connection.encrypted_access_token)
+
+    async def put_push_webhook(self, user: User, full_name: str, webhook_id: int | None) -> int:
+        """Make GitHub report the repo's pushes to DevFlow; returns the webhook's id."""
+        settings = get_settings()
+        url, secret = settings.github_webhook_url, settings.github_webhook_secret
+        if not (url and secret):
+            raise PushBuildsNotConfiguredError()
+        connection = await self._require_connection(user)
+        saved_id = await self._with_token(
+            connection,
+            lambda token: self._client.put_push_webhook(
+                token, full_name, url=url, secret=secret, webhook_id=webhook_id
+            ),
+        )
+        if saved_id is None:
+            raise WebhookNotAllowedError()
+        return saved_id
+
+    async def delete_webhook(self, user: User, full_name: str, webhook_id: int) -> None:
+        connection = await self._require_connection(user)
+        await self._with_token(
+            connection,
+            lambda token: self._client.delete_webhook(token, full_name, webhook_id),
+        )
 
     # --- helpers ----------------------------------------------------------------
 

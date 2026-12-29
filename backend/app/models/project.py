@@ -50,6 +50,9 @@ class Project(UUIDPrimaryKeyMixin, Base):
     start_command: Mapped[str | None] = mapped_column(String(1000))
     # Port the app listens on; None means the pipeline's default (8000).
     port: Mapped[int | None] = mapped_column(Integer)
+    # GitHub's id of the webhook that reports pushes to DevFlow; None: push builds
+    # are off. Projects of the same repo share one webhook.
+    webhook_id: Mapped[int | None] = mapped_column(BigInteger)
     owner_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),
         index=True,
@@ -62,3 +65,8 @@ class Project(UUIDPrimaryKeyMixin, Base):
 
     owner: Mapped["User"] = relationship(back_populates="owned_projects")
     team: Mapped["Team | None"] = relationship(back_populates="projects")
+
+    @property
+    def push_builds(self) -> bool:
+        """Whether a push to `branch` starts a build."""
+        return self.webhook_id is not None

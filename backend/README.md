@@ -124,6 +124,7 @@ All settings come from environment variables or `.env` (see `app/core/config.py`
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | unset | GitHub OAuth App. Without them `/github` returns `503` |
 | `GITHUB_REDIRECT_URI` | `http://localhost:8000/github/callback` | Must match the OAuth App |
 | `GITHUB_TOKEN_ENCRYPTION_KEY` | unset | Fernet key that encrypts stored GitHub tokens |
+| `GITHUB_WEBHOOK_URL`, `GITHUB_WEBHOOK_SECRET` | unset | [Builds on push](#builds-on-push): the public URL GitHub calls, and the secret (at least 32 characters) that signs the calls. Without them builds are started by hand |
 | `JENKINS_URL`, `JENKINS_USER`, `JENKINS_TOKEN` | unset | Jenkins API token (not the password). Without them the build endpoints return `503` |
 | `EMAIL_BACKEND` | `console` | `console` prints emails to the API log; `smtp` sends them |
 | `EMAIL_FROM`, `SMTP_*` | | SMTP server for `EMAIL_BACKEND=smtp` |
@@ -228,7 +229,9 @@ team's. Only the owner can change, delete or build one.
 | `GET /projects` | | List of projects |
 | `GET /projects/{id}` | | Project |
 | `PATCH /projects/{id}` | any of `name`, `description` (`null` clears it), `branch` (checked on GitHub), `pipeline` | Updated project. A new `pipeline` deletes the old Jenkins job; the next build creates the new one. |
-| `DELETE /projects/{id}` | | `204`. Also deletes the project's Jenkins job, if DevFlow created it. |
+| `DELETE /projects/{id}` | | `204`. Also deletes the project's Jenkins job, if DevFlow created it, and its GitHub webhook. |
+| `PUT /projects/{id}/push-builds` | | Project with `push_builds: true`. Adds the webhook to the repo, or repairs it. `403` if you aren't an admin of the repo, `503` if not configured. |
+| `DELETE /projects/{id}/push-builds` | | Project with `push_builds: false` |
 
 A project looks like:
 
@@ -238,7 +241,7 @@ A project looks like:
   "repo_url": "https://github.com/ucouldcallmeEL/py-simple", "repo_full_name": "ucouldcallmeEL/py-simple",
   "default_branch": "main", "branch": "main", "is_private": false,
   "pipeline": "python", "jenkins_job": "user-apps/python/hello-world",
-  "owner_id": "…uuid…", "team_id": "…uuid…", "created_at": "2026-11-18T10:00:00Z"
+  "push_builds": true, "owner_id": "…uuid…", "team_id": "…uuid…", "created_at": "2026-11-18T10:00:00Z"
 }
 ```
 
@@ -278,6 +281,25 @@ Jenkins forgets queue items a few minutes after they start. After that the queue
 
 `status` is `running`, `success`, `failure`, `unstable`, `aborted` or `not_built`. `duration_ms` is
 `0` while it's running.
+
+### Builds on push
+
+A push to a project's `branch` builds it. `POST /projects` adds a webhook to the repository, so
+GitHub calls `POST /webhooks/github` on every push. If that fails, the project is still created,
+with `push_builds: false`; turn it on later from the project's settings.
+
+There's no user session behind a push, so this endpoint takes no login token. GitHub signs the
+request with `GITHUB_WEBHOOK_SECRET`, and anything without a valid signature gets `401`. The build
+runs as the project's owner, with their stored GitHub token. DevFlow answers `202` before starting
+the builds, so problems (Jenkins down, GitHub disconnected) only appear in the API log.
+
+In development GitHub can't reach `localhost`, so expose port 8000 with a tunnel:
+
+    ngrok http 8000                  # prints https://<name>.ngrok-free.app
+
+Then set `GITHUB_WEBHOOK_URL=https://<name>.ngrok-free.app/webhooks/github` and restart the API. If
+the address changes, update it and turn push builds on again for each project. Deliveries and
+DevFlow's answers are listed on GitHub under the repo's Settings > Webhooks.
 
 ## Errors
 
@@ -496,7 +518,7 @@ fine-grained PAT with *Contents: read*). The script stores them as the Jenkins c
   longer works.
 - **Build history in DevFlow:** builds aren't stored; everything is read live from Jenkins.
   (`models/pipeline_run.py` exists for this.)
-- **Deployments, scans, templates, monitoring, webhooks:** `api/`, `services/` and
+- **Deployments, scans, templates, monitoring:** `api/`, `services/` and
   `integrations/` have empty placeholder modules for these. They aren't routed yet.
 - **Frontend:** it uses the auth, session, GitHub and project endpoints, but not the build
   endpoints. The dashboard and job details pages still show mock data.

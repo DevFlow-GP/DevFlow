@@ -4,12 +4,14 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import (
+    AppError,
     JenkinsJobExistsError,
     JenkinsUnavailableError,
     PermissionDeniedError,
     ProjectAlreadyExistsError,
     ProjectNameTakenError,
     ProjectNotFoundError,
+    PushBuildsNotConfiguredError,
 )
 from app.integrations.jenkins import JenkinsClient, JenkinsError
 from app.models.project import Project
@@ -79,11 +81,21 @@ class ProjectService:
         # under that name would be in the way.
         await self._check_job_name_free(job_name(project), project, required=False)
         try:
-            return await self._projects.save(project)
+            project = await self._projects.save(project)
         except IntegrityError as exc:
             if _is_name_conflict(exc):
                 raise ProjectNameTakenError(name) from exc
             raise ProjectAlreadyExistsError() from exc
+
+        # Build on push by default. The project is fine without it: its settings
+        # show that it's off and let the owner try again.
+        try:
+            project = await self._add_webhook(owner, project, github)
+        except PushBuildsNotConfiguredError:
+            pass
+        except AppError as exc:
+            logger.warning("No push builds for new project %s: %s", project.id, exc.detail)
+        return project
 
     async def list_for(self, user: User) -> list[Project]:
         return await self._projects.list_visible(user.id)
@@ -140,10 +152,57 @@ class ProjectService:
                 raise ProjectNameTakenError(project.name) from exc
             raise
 
-    async def delete(self, user: User, project_id: uuid.UUID) -> None:
+    async def delete(
+        self,
+        user: User,
+        project_id: uuid.UUID,
+        github: GitHubService | None,
+    ) -> None:
         project = await self._get_owned(user, project_id)
+        await self._remove_webhook(user, project, github)
         await self._delete_job(project)
         await self._projects.delete(project)
+
+    # --- builds on push -----------------------------------------------------------
+
+    async def enable_push_builds(
+        self, user: User, project_id: uuid.UUID, github: GitHubService
+    ) -> Project:
+        """Also repairs the webhook if it's already on, e.g. after DevFlow's public URL changed."""
+        return await self._add_webhook(user, await self._get_owned(user, project_id), github)
+
+    async def disable_push_builds(
+        self, user: User, project_id: uuid.UUID, github: GitHubService | None
+    ) -> Project:
+        project = await self._get_owned(user, project_id)
+        await self._remove_webhook(user, project, github)
+        project.webhook_id = None
+        return await self._projects.save(project)
+
+    async def remove_webhooks_of(self, user: User, github: GitHubService | None) -> None:
+        """For account deletion, while the user's GitHub token still works."""
+        for project in await self._projects.list_owned_with_webhook(user.id):
+            await self._remove_webhook(user, project, github)
+
+    async def _add_webhook(self, owner: User, project: Project, github: GitHubService) -> Project:
+        project.webhook_id = await github.put_push_webhook(
+            owner, project.repo_full_name, project.webhook_id
+        )
+        return await self._projects.save(project)
+
+    async def _remove_webhook(
+        self, owner: User, project: Project, github: GitHubService | None
+    ) -> None:
+        """Best effort: a webhook left on GitHub is harmless, because pushes only
+        build projects that have push builds on."""
+        if github is None or project.webhook_id is None:
+            return
+        if await self._projects.is_webhook_shared(project):
+            return
+        try:
+            await github.delete_webhook(owner, project.repo_full_name, project.webhook_id)
+        except AppError as exc:
+            logger.warning("Could not delete the webhook of project %s: %s", project.id, exc.detail)
 
     async def _check_job_name_free(self, job: str, project: Project, *, required: bool) -> None:
         """Raise JenkinsJobExistsError if `job` exists and isn't this project's.

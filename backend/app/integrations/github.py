@@ -213,6 +213,59 @@ class GitHubClient:
         self._expect_ok(response)
         return GitHubBranch.from_api(response.json())
 
+    async def put_push_webhook(
+        self,
+        token: str,
+        full_name: str,
+        *,
+        url: str,
+        secret: str,
+        webhook_id: int | None = None,
+    ) -> int | None:
+        """Have GitHub call `url` on every push to the repo; returns the webhook's id.
+
+        Updates webhook `webhook_id`, or one that already calls `url`, instead of
+        adding a second one. None if the token may not manage the repo's webhooks.
+        """
+        hooks = f"/repos/{full_name}/hooks"
+        body = {
+            "active": True,
+            "events": ["push"],
+            "config": {"url": url, "content_type": "json", "secret": secret, "insecure_ssl": "0"},
+        }
+        if webhook_id is not None:
+            response = await self._api("PATCH", f"{hooks}/{webhook_id}", token=token, json=body)
+            if response.status_code == 200:
+                return webhook_id
+            # 404: someone deleted it on GitHub; look for another or add a new one.
+            if response.status_code != 404:
+                return self._webhook_id(response)
+
+        response = await self._api("GET", hooks, token=token, params={"per_page": 100})
+        if response.status_code in (403, 404):
+            return None
+        self._expect_ok(response)
+        for hook in response.json():
+            if hook.get("config", {}).get("url") == url:
+                response = await self._api("PATCH", f"{hooks}/{hook['id']}", token=token, json=body)
+                return self._webhook_id(response)
+        response = await self._api("POST", hooks, token=token, json={"name": "web", **body})
+        return self._webhook_id(response)
+
+    @staticmethod
+    def _webhook_id(response: httpx.Response) -> int | None:
+        if response.status_code in (403, 404):
+            return None
+        if response.status_code not in (200, 201):
+            raise GitHubError(f"Saving a webhook returned HTTP {response.status_code}")
+        return response.json()["id"]
+
+    async def delete_webhook(self, token: str, full_name: str, webhook_id: int) -> None:
+        """A webhook that's already gone counts as deleted."""
+        response = await self._api("DELETE", f"/repos/{full_name}/hooks/{webhook_id}", token=token)
+        if response.status_code not in (204, 404):
+            raise GitHubError(f"Deleting a webhook returned HTTP {response.status_code}")
+
     async def revoke_grant(self, token: str) -> None:
         """Revoke DevFlow's whole authorization for this user (all their tokens)."""
         await self._revoke("grant", token)

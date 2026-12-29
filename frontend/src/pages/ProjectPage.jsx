@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import Page from '../components/layout/Page';
 import PageHeader from '../components/layout/PageHeader';
@@ -20,6 +20,9 @@ import { buildDuration } from '../utils/formatDuration';
 import { buildStatusKey, getStatus, isBuildActive } from '../utils/status';
 
 const BUILD_LIMIT = 20;
+const ACTIVE_POLL_MS = 3000;
+/** Slower check for builds started by a push while the page is open. */
+const IDLE_POLL_MS = 15000;
 const STATUS_TEXT_TONE = { success: 'success', danger: 'error', warning: 'warning' };
 
 /** Last build, duration, success rate and branch, from the builds Jenkins reports. */
@@ -60,10 +63,13 @@ function ProjectOverview({ project: initialProject }) {
   const [triggering, setTriggering] = useState(false);
 
   const fetchBuilds = useCallback(() => api.listBuilds(project.id, { limit: BUILD_LIMIT }), [project.id]);
+  const [buildActive, setBuildActive] = useState(false);
   const builds = usePolling(fetchBuilds, {
-    intervalMs: 3000,
-    shouldPoll: (data) => Boolean(queueId) || Boolean(data?.some(isBuildActive)),
+    intervalMs: queueId || buildActive ? ACTIVE_POLL_MS : IDLE_POLL_MS,
+    shouldPoll: () => Boolean(queueId) || buildActive || project.push_builds,
   });
+  const hasActiveBuild = Boolean(builds.data?.some(isBuildActive));
+  useEffect(() => setBuildActive(hasActiveBuild), [hasActiveBuild]);
 
   const runBuild = async () => {
     setTriggering(true);

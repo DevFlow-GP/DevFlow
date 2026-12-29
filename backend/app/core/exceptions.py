@@ -89,6 +89,37 @@ class GitHubUnavailableError(AppError):
         super().__init__("GitHub could not be reached. Please try again.")
 
 
+class PushBuildsNotConfiguredError(AppError):
+    status_code = 503
+
+    def __init__(self) -> None:
+        super().__init__("Building on push is not configured on this server")
+
+
+class WebhookNotAllowedError(AppError):
+    status_code = 403
+
+    def __init__(self) -> None:
+        super().__init__(
+            "GitHub didn't let DevFlow add a webhook. You need admin access to the "
+            "repository; if you have it, reconnect GitHub with public and private access."
+        )
+
+
+class InvalidWebhookSignatureError(AppError):
+    status_code = 401
+
+    def __init__(self) -> None:
+        super().__init__("Invalid webhook signature")
+
+
+class WebhookTooLargeError(AppError):
+    status_code = 413
+
+    def __init__(self) -> None:
+        super().__init__("Webhook payload is too large")
+
+
 class RepositoryNotAccessibleError(AppError):
     status_code = 422
 

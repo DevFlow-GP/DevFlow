@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     github_redirect_uri: str = "http://localhost:8000/github/callback"
     github_token_encryption_key: str | None = None
 
+    # Builds on push. The public URL GitHub calls, ending in /webhooks/github
+    # (GitHub can't reach localhost; use a tunnel in development), and the secret
+    # it signs those calls with. Optional: without them builds are started by hand.
+    github_webhook_url: str | None = None
+    github_webhook_secret: str | None = Field(default=None, min_length=32)
+
     # Jenkins, with an API token (Jenkins > your user > Security > API Token).
     # Optional: without them the build endpoints return 503.
     jenkins_url: str | None = None
@@ -63,6 +69,8 @@ class Settings(BaseSettings):
         "github_client_id",
         "github_client_secret",
         "github_token_encryption_key",
+        "github_webhook_url",
+        "github_webhook_secret",
         "jenkins_url",
         "jenkins_user",
         "jenkins_token",

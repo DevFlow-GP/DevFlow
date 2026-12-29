@@ -8,6 +8,7 @@ from app.api.dependencies import (
     OptionalGitHubServiceDep,
     SessionDep,
 )
+from app.api.projects import ProjectServiceDep
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import TokenResponse
@@ -56,8 +57,9 @@ async def delete_me(
     current_user: CurrentUserDep,
     users: UserServiceDep,
     github: OptionalGitHubServiceDep,
+    projects: ProjectServiceDep,
 ) -> Response:
     """Permanently deletes the account and its projects, and revokes GitHub
     access. A sole company owner's company is deleted too. Needs `password`."""
-    await users.delete_account(current_user, payload, github)
+    await users.delete_account(current_user, payload, github, projects)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

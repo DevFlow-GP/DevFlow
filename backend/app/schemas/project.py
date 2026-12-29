@@ -141,6 +141,8 @@ class ProjectResponse(BaseModel):
     jenkins_job: str | None
     start_command: str | None
     port: int | None
+    # Whether a push to `branch` starts a build.
+    push_builds: bool
     owner_id: uuid.UUID
     team_id: uuid.UUID | None
     created_at: datetime

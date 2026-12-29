@@ -202,6 +202,8 @@ export const api = {
    */
   updateProject: (id, fields) => request('PATCH', `/projects/${id}`, { body: fields }),
   deleteProject: (id) => request('DELETE', `/projects/${id}`),
+  /** Build on every push to the project's branch (adds a webhook on GitHub), or stop. Resolves with the project. */
+  setPushBuilds: (id, enabled) => request(enabled ? 'PUT' : 'DELETE', `/projects/${id}/push-builds`),
 
   /**
    * What a new project can be built with: { pipelines: [{ id, name, description, supported }],

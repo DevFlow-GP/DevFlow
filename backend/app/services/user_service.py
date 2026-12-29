@@ -16,6 +16,7 @@ from app.schemas.user import AccountDeleteRequest, PasswordChangeRequest, UserUp
 from app.services.account_email_service import AccountEmailService
 from app.services.auth_service import issue_token
 from app.services.github_service import GitHubService
+from app.services.project_service import ProjectService
 
 
 class UserService:
@@ -64,6 +65,7 @@ class UserService:
         user: User,
         payload: AccountDeleteRequest,
         github: GitHubService | None,
+        projects: ProjectService,
     ) -> None:
         """Deletes the user, their projects and, for a sole owner, their company."""
         self._confirm_password(user, payload.password)
@@ -74,6 +76,8 @@ class UserService:
                 raise CompanyHasOtherMembersError()
             delete_company = True
 
+        # Before disconnecting: removing webhooks needs the user's GitHub token.
+        await projects.remove_webhooks_of(user, github)
         if github is not None:
             await github.disconnect_if_connected(user)
         await self._users.delete_account(user, delete_company=delete_company)

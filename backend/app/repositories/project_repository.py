@@ -53,6 +53,38 @@ class ProjectRepository:
         """Any user's project: app names are unique across DevFlow."""
         return await self._session.scalar(select(Project).where(Project.name == name))
 
+    async def list_push_targets(
+        self, github_repo_id: int, branch: str
+    ) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """(project id, owner id) of the projects to build after a push to `branch`."""
+        rows = await self._session.execute(
+            select(Project.id, Project.owner_id).where(
+                Project.github_repo_id == github_repo_id,
+                Project.branch == branch,
+                Project.webhook_id.is_not(None),
+            )
+        )
+        return [(project_id, owner_id) for project_id, owner_id in rows]
+
+    async def list_owned_with_webhook(self, owner_id: uuid.UUID) -> list[Project]:
+        result = await self._session.scalars(
+            select(Project).where(Project.owner_id == owner_id, Project.webhook_id.is_not(None))
+        )
+        return list(result)
+
+    async def is_webhook_shared(self, project: Project) -> bool:
+        """Whether another project of the same repo still needs the webhook."""
+        other = await self._session.scalar(
+            select(Project.id)
+            .where(
+                Project.github_repo_id == project.github_repo_id,
+                Project.webhook_id.is_not(None),
+                Project.id != project.id,
+            )
+            .limit(1)
+        )
+        return other is not None
+
     async def first_team_id(self, user_id: uuid.UUID) -> uuid.UUID | None:
         # Prototype: a company user is in exactly one team (the company's Default team).
         return await self._session.scalar(

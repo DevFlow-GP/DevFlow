@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Response, status
 from app.api.dependencies import (
     CurrentUserDep,
     GitHubServiceDep,
+    OptionalGitHubServiceDep,
     SessionDep,
     get_optional_jenkins_client,
 )
@@ -74,6 +75,30 @@ async def delete_project(
     project_id: uuid.UUID,
     current_user: CurrentUserDep,
     projects: ProjectServiceDep,
+    github: OptionalGitHubServiceDep,
 ) -> Response:
-    await projects.delete(current_user, project_id)
+    await projects.delete(current_user, project_id, github)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{project_id}/push-builds", response_model=ProjectResponse)
+async def enable_push_builds(
+    project_id: uuid.UUID,
+    current_user: CurrentUserDep,
+    projects: ProjectServiceDep,
+    github: GitHubServiceDep,
+) -> Project:
+    """Build the project on every push to its branch, by adding a webhook to the
+    repository. Safe to repeat: it repairs an existing webhook."""
+    return await projects.enable_push_builds(current_user, project_id, github)
+
+
+@router.delete("/{project_id}/push-builds", response_model=ProjectResponse)
+async def disable_push_builds(
+    project_id: uuid.UUID,
+    current_user: CurrentUserDep,
+    projects: ProjectServiceDep,
+    github: OptionalGitHubServiceDep,
+) -> Project:
+    """Only build when someone clicks Run build."""
+    return await projects.disable_push_builds(current_user, project_id, github)

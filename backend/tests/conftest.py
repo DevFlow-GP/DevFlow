@@ -14,6 +14,8 @@ os.environ["FRONTEND_URL"] = "http://frontend.test"
 os.environ["GITHUB_CLIENT_ID"] = "test-client-id"
 os.environ["GITHUB_CLIENT_SECRET"] = "test-client-secret"
 os.environ["GITHUB_REDIRECT_URI"] = "http://testserver/github/callback"
+os.environ["GITHUB_WEBHOOK_URL"] = "https://devflow.test/webhooks/github"
+os.environ["GITHUB_WEBHOOK_SECRET"] = "test-only-webhook-secret-32-bytes-long"
 # Never reach a real Jenkins or the real JTE repo from .env; tests use fakes.
 os.environ["JENKINS_URL"] = ""
 os.environ["JENKINS_USER"] = ""

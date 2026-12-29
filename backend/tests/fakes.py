@@ -64,6 +64,10 @@ class FakeGitHubClient(GitHubClient):
         self.revoked_tokens: list[str] = []  # whole grant revoked
         self.singly_revoked_tokens: list[str] = []  # only that token revoked
         self.list_visibilities: list[str] = []
+        # Webhooks per repo full_name: id -> the URL it calls.
+        self.webhooks: dict[str, dict[int, str]] = {}
+        self.webhooks_allowed = True  # False: the user isn't an admin of the repo
+        self._next_webhook_id = 1
 
     def authorize(
         self,
@@ -142,6 +146,31 @@ class FakeGitHubClient(GitHubClient):
         if repo is None or branch not in self._branch_names(repo):
             return None
         return GitHubBranch(name=branch, protected=branch == repo.default_branch)
+
+    async def put_push_webhook(
+        self,
+        token: str,
+        full_name: str,
+        *,
+        url: str,
+        secret: str,
+        webhook_id: int | None = None,
+    ) -> int | None:
+        self._check(token)
+        if not self.webhooks_allowed:
+            return None
+        hooks = self.webhooks.setdefault(full_name, {})
+        if webhook_id not in hooks:
+            webhook_id = next((id_ for id_, hook_url in hooks.items() if hook_url == url), None)
+        if webhook_id is None:
+            webhook_id = self._next_webhook_id
+            self._next_webhook_id += 1
+        hooks[webhook_id] = url
+        return webhook_id
+
+    async def delete_webhook(self, token: str, full_name: str, webhook_id: int) -> None:
+        self._check(token)
+        self.webhooks.get(full_name, {}).pop(webhook_id, None)
 
     async def revoke_grant(self, token: str) -> None:
         self.revoked_tokens.append(token)

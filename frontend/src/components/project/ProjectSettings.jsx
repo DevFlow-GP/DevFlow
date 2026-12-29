@@ -33,6 +33,7 @@ export default function ProjectSettings({ project, onSaved }) {
   const [message, setMessage] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [switchingPush, setSwitchingPush] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +80,21 @@ export default function ProjectSettings({ project, onSaved }) {
       setMessage({ tone: 'error', icon: 'error', title: "Couldn't save", text: err.message });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const togglePushBuilds = async () => {
+    const enable = !project.push_builds;
+    setSwitchingPush(true);
+    setMessage(null);
+    try {
+      onSaved(await api.setPushBuilds(project.id, enable));
+      const text = enable ? `Every push to ${project.branch} now starts a build.` : 'Builds now only start from Run build.';
+      setMessage({ tone: 'success', icon: 'check_circle', title: enable ? 'Build on push is on' : 'Build on push is off', text });
+    } catch (err) {
+      setMessage({ tone: 'error', icon: 'error', title: "Couldn't change build on push", text: err.message });
+    } finally {
+      setSwitchingPush(false);
     }
   };
 
@@ -169,6 +185,27 @@ export default function ProjectSettings({ project, onSaved }) {
           </Button>
         </div>
       </form>
+
+      <div className="danger-zone">
+        <div>
+          <div className="setting-row__title">Build on push: {project.push_builds ? 'on' : 'off'}</div>
+          <p className="text-muted danger-zone__text">
+            {project.push_builds ? (
+              <>
+                Every push to <code>{project.branch}</code> starts a build.
+              </>
+            ) : (
+              <>
+                Turn on to start a build on every push to <code>{project.branch}</code>. DevFlow adds a webhook to the
+                GitHub repository, so you need admin access to it.
+              </>
+            )}
+          </p>
+        </div>
+        <Button variant="outline" icon="sync" onClick={togglePushBuilds} disabled={switchingPush}>
+          {switchingPush ? 'Saving…' : project.push_builds ? 'Turn off' : 'Turn on'}
+        </Button>
+      </div>
 
       <div className="danger-zone">
         <div>
