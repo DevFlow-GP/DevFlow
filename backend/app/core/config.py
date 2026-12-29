@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # HS256 needs a key of at least 32 bytes (RFC 7518 §3.2).
     jwt_secret: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = 60
     # The Vite dev server's default address.
     cors_allowed_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     # Where emailed links and the GitHub OAuth redirect send the browser.

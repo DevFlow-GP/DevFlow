@@ -118,7 +118,7 @@ All settings come from environment variables or `.env` (see `app/core/config.py`
 | `DATABASE_URL` | (required) | `postgresql+asyncpg://...` |
 | `JWT_SECRET` | (required) | At least 32 characters. `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `JWT_ALGORITHM` | `HS256` | |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | |
 | `FRONTEND_URL` | `http://localhost:5173` | Where emailed links and the GitHub redirect send the browser |
 | `CORS_ALLOWED_ORIGINS` | Vite dev server | JSON list of browser origins allowed to call the API |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | unset | GitHub OAuth App. Without them `/github` returns `503` |
