@@ -74,7 +74,8 @@ function ConnectForm({ initialAccess = 'public', submitLabel, onCancel }) {
         )}
       </div>
       <p className="text-muted github-panel__note">
-        You'll approve access on GitHub, then come back here. You can disconnect at any time.
+        GitHub will ask which account to use: pick your own. Then you'll come back here. You can disconnect at any
+        time.
       </p>
     </div>
   );

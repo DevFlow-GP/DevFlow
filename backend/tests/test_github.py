@@ -48,6 +48,8 @@ async def test_connect_requests_the_scope_the_user_chose(
     assert query["client_id"] == ["test-client-id"]
     assert query["redirect_uri"] == ["http://testserver/github/callback"]
     assert query["state"][0]
+    # Without this GitHub silently reuses whichever account the browser is signed in to.
+    assert query["prompt"] == ["select_account"]
 
 
 @pytest.mark.asyncio
@@ -232,6 +234,29 @@ async def test_disconnect_revokes_on_github_and_forgets_token(
     assert response.status_code == 204
     assert fake_github.revoked_tokens == ["gho_to_revoke"]
     assert (await db_session.scalars(select(GitHubConnection))).all() == []
+
+
+@pytest.mark.asyncio
+async def test_disconnect_keeps_other_users_of_the_same_github_account_connected(
+    client: AsyncClient,
+    fake_github: FakeGitHubClient,
+) -> None:
+    first = await register_user(client, email="first@example.com")
+    second = await register_user(client, email="second@example.com")
+    await connect_github(client, fake_github, first, github_token="gho_first", code="c1")
+    await connect_github(client, fake_github, second, github_token="gho_second", code="c2")
+
+    response = await client.delete("/github/connection", headers=auth_header(second))
+    assert response.status_code == 204
+    assert fake_github.revoked_tokens == []
+    assert fake_github.singly_revoked_tokens == ["gho_second"]
+    repos = await client.get("/github/repos", headers=auth_header(first))
+    assert repos.status_code == 200
+
+    # The last one linked to the account revokes the whole authorization.
+    response = await client.delete("/github/connection", headers=auth_header(first))
+    assert response.status_code == 204
+    assert fake_github.revoked_tokens == ["gho_first"]
 
 
 @pytest.mark.asyncio

@@ -103,6 +103,10 @@ class GitHubClient:
                 "redirect_uri": self._redirect_uri,
                 "scope": scope,
                 "state": state,
+                # Always ask which GitHub account to use. Otherwise GitHub silently
+                # picks the one signed in on this browser, which may belong to
+                # whoever used DevFlow here before.
+                "prompt": "select_account",
             }
         )
         return f"{GITHUB_OAUTH_URL}/authorize?{query}"
@@ -211,15 +215,22 @@ class GitHubClient:
 
     async def revoke_grant(self, token: str) -> None:
         """Revoke DevFlow's whole authorization for this user (all their tokens)."""
+        await self._revoke("grant", token)
+
+    async def revoke_token(self, token: str) -> None:
+        """Revoke only this token; the GitHub user's other tokens keep working."""
+        await self._revoke("token", token)
+
+    async def _revoke(self, what: str, token: str) -> None:
         response = await self._api(
             "DELETE",
-            f"/applications/{self._client_id}/grant",
+            f"/applications/{self._client_id}/{what}",
             auth=(self._client_id, self._client_secret),
             json={"access_token": token},
         )
         # 404/422: already revoked on GitHub's side, which is what we wanted anyway.
         if response.status_code not in (204, 404, 422):
-            raise GitHubError(f"Grant revocation failed with HTTP {response.status_code}")
+            raise GitHubError(f"Revoking the {what} failed with HTTP {response.status_code}")
 
     async def _api(
         self,

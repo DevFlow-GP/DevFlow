@@ -254,12 +254,16 @@ class GitHubService:
             raise GitHubUnavailableError() from exc
 
     async def _revoke_and_delete(self, connection: GitHubConnection) -> None:
+        # Revoking the grant kills every token of that GitHub account, so if another
+        # DevFlow user is linked to it too, revoke only this user's token.
+        shared = await self._connections.is_account_shared(connection)
+        revoke = self._client.revoke_token if shared else self._client.revoke_grant
         try:
-            await self._client.revoke_grant(decrypt_secret(connection.encrypted_access_token))
+            await revoke(decrypt_secret(connection.encrypted_access_token))
         except (SecretDecryptionError, GitHubError):
             # Still delete locally; the user can also revoke from GitHub's settings.
             logger.warning(
-                "Could not revoke GitHub grant for user %s", connection.user_id, exc_info=True
+                "Could not revoke GitHub access for user %s", connection.user_id, exc_info=True
             )
         await self._connections.delete(connection)
 

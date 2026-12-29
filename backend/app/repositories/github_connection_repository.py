@@ -17,6 +17,18 @@ class GitHubConnectionRepository:
             select(GitHubConnection).where(GitHubConnection.user_id == user_id)
         )
 
+    async def is_account_shared(self, connection: GitHubConnection) -> bool:
+        """Whether another DevFlow user is linked to the same GitHub account."""
+        other = await self._session.scalar(
+            select(GitHubConnection.id)
+            .where(
+                GitHubConnection.github_user_id == connection.github_user_id,
+                GitHubConnection.user_id != connection.user_id,
+            )
+            .limit(1)
+        )
+        return other is not None
+
     async def save(self, connection: GitHubConnection) -> GitHubConnection:
         self._session.add(connection)
         await self._session.commit()

@@ -61,7 +61,8 @@ class FakeGitHubClient(GitHubClient):
         # Branch names per repo full_name; repos not listed have only their default branch.
         self.branches: dict[str, list[str]] = {}
         self.invalid_tokens: set[str] = set()
-        self.revoked_tokens: list[str] = []
+        self.revoked_tokens: list[str] = []  # whole grant revoked
+        self.singly_revoked_tokens: list[str] = []  # only that token revoked
         self.list_visibilities: list[str] = []
 
     def authorize(
@@ -144,6 +145,13 @@ class FakeGitHubClient(GitHubClient):
 
     async def revoke_grant(self, token: str) -> None:
         self.revoked_tokens.append(token)
+        # Like GitHub: every token of that GitHub account stops working.
+        owner = self._users[token].id
+        self.invalid_tokens |= {t for t, user in self._users.items() if user.id == owner}
+
+    async def revoke_token(self, token: str) -> None:
+        self.singly_revoked_tokens.append(token)
+        self.invalid_tokens.add(token)
 
     def _check(self, token: str) -> None:
         if token in self.invalid_tokens:
