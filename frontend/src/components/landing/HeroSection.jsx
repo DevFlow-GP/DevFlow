@@ -1,28 +1,22 @@
 import Button from '../ui/Button';
-import DashboardPreview from './DashboardPreview';
+import PipelineLine from './PipelineLine';
 import { ROUTES } from '../../config/navigation';
 
-export default function HeroSection({ hero, preview }) {
+export default function HeroSection({ hero, pipeline }) {
   return (
     <section className="hero">
-      <div className="hero__inner">
-        <div className="hero__badge">
-          <span className="hero__badge-dot" aria-hidden="true" />
-          {hero.badge}
-        </div>
+      <div className="landing__inner">
         <h1 className="hero__title">{hero.title}</h1>
         <p className="hero__subtitle">{hero.subtitle}</p>
-
         <div className="hero__actions">
-          <Button size="lg" icon="rocket_launch" to={ROUTES.newProject}>
+          <Button size="lg" to={ROUTES.githubIntegration}>
             {hero.primaryCta}
           </Button>
-          <Button size="lg" variant="outline" icon="desktop_windows" to={ROUTES.projects}>
+          <a href="#failed-builds" className="hero__more">
             {hero.secondaryCta}
-          </Button>
+          </a>
         </div>
-
-        <DashboardPreview {...preview} />
+        <PipelineLine {...pipeline} />
       </div>
     </section>
   );

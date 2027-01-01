@@ -53,4 +53,7 @@ src/
 
 Colors are CSS custom properties defined on `:root` / `[data-theme='dark']` and
 `[data-theme='light']` in `src/styles/global.css`. The navbar toggle switches
-themes and remembers the choice in `localStorage` (default: dark).
+themes and remembers the choice in `localStorage` (default: light).
+
+The `--flow-*` colors are the line from the logo. It is drawn by `ui/Logo.jsx`,
+`landing/PipelineLine.jsx` (hero) and `ui/StageLine.jsx` (build page).

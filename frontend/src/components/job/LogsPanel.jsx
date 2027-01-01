@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../ui/Icon';
+import StatusBadge from '../ui/StatusBadge';
 import cx from '../../utils/classNames';
+import { NO_STAGE } from '../../utils/jenkinsLog';
 import { copyToClipboard, notify } from '../../utils/notify';
-
-const ALL_STAGES = 'All';
 
 function LogLine({ line }) {
   return (
@@ -15,23 +15,28 @@ function LogLine({ line }) {
 }
 
 /**
- * Jenkins console output with a stage filter, search, follow, copy and download.
+ * Jenkins console output with search, follow, copy and download. Shows one stage when
+ * `activeStage` is set (picked on the stage line), or everything when it's null.
  * lines: [{ number, stage, tone, text }] from parseJenkinsLog; `live` while the build runs.
  */
-export default function LogsPanel({ lines, stages, fileName, rawText, live }) {
-  const [activeStage, setActiveStage] = useState(ALL_STAGES);
+export default function LogsPanel({ lines, activeStage, failedStage, onShowAll, fileName, rawText, live }) {
   const [query, setQuery] = useState('');
   const [follow, setFollow] = useState(true);
   const viewerRef = useRef(null);
 
   const visibleLines = useMemo(() => {
     const needle = query.trim().toLowerCase();
+    // Jenkins prints why a build failed after the stage has closed: keep that with the failed stage.
+    const inStage = (line) =>
+      !activeStage ||
+      line.stage === activeStage ||
+      (activeStage === failedStage && line.stage === NO_STAGE && line.tone === 'error');
     return lines.filter(
       (line) =>
-        (activeStage === ALL_STAGES || line.stage === activeStage) &&
+        inStage(line) &&
         (!needle || line.text.toLowerCase().includes(needle)),
     );
-  }, [lines, activeStage, query]);
+  }, [lines, activeStage, failedStage, query]);
 
   useEffect(() => {
     if (follow && viewerRef.current) {
@@ -56,11 +61,10 @@ export default function LogsPanel({ lines, stages, fileName, rawText, live }) {
   return (
     <div className="logs-panel">
       <div className="logs-panel__tabs">
-        <div className="logs-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="true" className="logs-tab is-active">
-            Console Output{live && ' · live'}
-          </button>
-        </div>
+        <h2 className="logs-panel__title">
+          Build log
+          {live && <StatusBadge status="building" label="Live" />}
+        </h2>
         <div className="logs-tools">
           <label className="checkbox-label">
             <input
@@ -82,22 +86,17 @@ export default function LogsPanel({ lines, stages, fileName, rawText, live }) {
 
       <div className="log-filter-bar">
         <div className="log-filter-bar__group">
-          <span className="log-filter-bar__label">FILTER STAGE:</span>
-          {[ALL_STAGES, ...stages].map((stage) => (
-            <button
-              key={stage}
-              type="button"
-              className={cx('log-filter', activeStage === stage && 'is-active')}
-              onClick={() => setActiveStage(stage)}
-            >
-              {stage}
+          <span className="log-filter-bar__label">{activeStage ?? 'All stages'}</span>
+          {activeStage && (
+            <button type="button" className="log-filter is-active" onClick={onShowAll}>
+              Show the whole log
             </button>
-          ))}
+          )}
         </div>
         <input
           type="text"
           className="log-search"
-          placeholder="Search logs (grep)..."
+          placeholder="Search this log"
           aria-label="Search logs"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -109,7 +108,7 @@ export default function LogsPanel({ lines, stages, fileName, rawText, live }) {
           visibleLines.map((line) => <LogLine key={line.number} line={line} />)
         ) : (
           <div className="log-line log-line--muted">
-            {lines.length ? 'No log lines match the current filter.' : 'Waiting for output…'}
+            {lines.length ? 'No lines match. Clear the search or show the whole log.' : 'Waiting for output…'}
           </div>
         )}
       </div>

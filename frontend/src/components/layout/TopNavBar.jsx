@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import UserMenu from './UserMenu';
 import Button from '../ui/Button';
-import Icon from '../ui/Icon';
+import Logo from '../ui/Logo';
 import StatusDot from '../ui/StatusDot';
 import ThemeToggle from '../ui/ThemeToggle';
 import { LANDING_SECTIONS, ROUTES } from '../../config/navigation';
@@ -21,8 +21,7 @@ export default function TopNavBar() {
       <div className="topnav__inner">
         <div className="topnav__left">
           <Link to={ROUTES.landing} className="brand">
-            <Icon name="rocket_launch" size="xl" />
-            <span>DevFlow</span>
+            <Logo />
           </Link>
           <nav className="topnav__links" aria-label="Landing sections">
             {LANDING_SECTIONS.map((section) => (
@@ -42,18 +41,18 @@ export default function TopNavBar() {
           )}
           <ThemeToggle />
           <Button variant="secondary" size="sm" icon="dns" to={ROUTES.projects} className="hide-below-lg">
-            My Projects
+            My projects
           </Button>
           <Button size="sm" icon="add" to={ROUTES.newProject} className="hide-below-lg">
-            Create New Project
+            New project
           </Button>
           {isAuthenticated ? (
             <button type="button" className="topnav__signin" onClick={handleSignOut}>
-              Sign Out
+              Sign out
             </button>
           ) : (
             <Link to={ROUTES.signIn} className="topnav__signin">
-              Sign In
+              Sign in
             </Link>
           )}
           <UserMenu />

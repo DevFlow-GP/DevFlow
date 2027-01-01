@@ -1,206 +1,150 @@
 {
   "hero": {
-    "badge": "Autonomous Continuous Delivery Engine 2.4",
     "title": "From your code to a live URL, without writing the pipeline yourself.",
-    "subtitle": "Architectural clarity meets production rigor. Connect your repository, choose your runtime, and DevFlow compiles isolated container builds, health-checks, SSL routes, and auto-scaling telemetry in seconds.",
-    "primaryCta": "Deploy Repository Now",
-    "secondaryCta": "Explore Interactive Demo"
+    "subtitle": "Pick a GitHub repository. DevFlow builds it, tests it, scans it for security problems and puts it online.",
+    "primaryCta": "Connect GitHub",
+    "secondaryCta": "See what a failed build looks like"
   },
-  "preview": {
-    "path": "devflow-mesh // production-cluster // service/payments-api",
-    "liveLabel": "LIVE SYNC ACTIVE",
-    "stats": [
-      {
-        "label": "Active Release",
-        "value": "v2.18.4 (commit 7a9bf1c)",
-        "valueFormat": "code",
-        "valueTone": "primary",
-        "hint": "Passing all 48 test suites"
-      },
-      {
-        "label": "Global Latency (p99)",
-        "value": "42 ms",
-        "hint": "↓ 14ms from previous rollout",
-        "hintTone": "tertiary"
-      },
-      {
-        "label": "Pod Auto-Scale",
-        "value": "12 / 12 Pods",
-        "hint": "Capacity utilization 48%"
-      },
-      {
-        "label": "Pipeline Health",
-        "value": "100% Passing",
-        "valueTone": "tertiary",
-        "hint": "Avg run: 2m 14s"
-      }
-    ],
+  "pipeline": {
+    "source": "Your repo",
+    "target": "Live URL",
+    "initialStage": "Security Scan",
     "stages": [
-      { "name": "Checkout repo", "duration": "8s", "status": "done" },
-      { "name": "Hermetic Build", "duration": "54s", "status": "done" },
-      { "name": "Security & Lint", "duration": "19s", "status": "done" },
-      { "name": "Blue/Green Deploy", "duration": "31s...", "status": "running" }
-    ],
-    "logsLinkLabel": "Inspect execution logs"
+      {
+        "name": "Checkout",
+        "does": "Gets the latest code from the branch you picked.",
+        "stops": "Stops if the repository or the branch can't be reached."
+      },
+      {
+        "name": "Lint",
+        "does": "Reads your Python code for mistakes that would break the app, like syntax errors and undefined names.",
+        "stops": "Stops if it finds one. Your own ruff rules are used if you have them."
+      },
+      {
+        "name": "Build",
+        "does": "Installs your dependencies with pip, Poetry, Pipenv or uv, whichever your repo uses.",
+        "stops": "Stops if something can't be installed."
+      },
+      {
+        "name": "Test",
+        "does": "Runs the tests in your repo with pytest.",
+        "stops": "Stops if a test fails. No tests? The stage is marked as skipped, not passed."
+      },
+      {
+        "name": "Security Scan",
+        "does": "Looks for leaked passwords and keys, risky code, and dependencies with known vulnerabilities.",
+        "stops": "Stops on leaked secrets and serious findings."
+      },
+      {
+        "name": "Package",
+        "does": "Builds a container image, scans it, and starts your app once to see that it runs.",
+        "stops": "Stops if the app shuts down right after starting."
+      },
+      {
+        "name": "Deploy",
+        "does": "Puts the image online with Google Cloud Run and gives you its public URL.",
+        "stops": "If the new version can't start, the previous one stays online."
+      }
+    ]
   },
   "howItWorks": {
-    "eyebrow": "Frictionless Ingestion",
-    "title": "Engineered for immediate velocity",
-    "description": "Zero DSL syntax to learn. DevFlow synthesizes your build topology from your code alone.",
+    "title": "Three steps, then you have a URL",
     "steps": [
       {
-        "number": "01 / DISCOVERY",
-        "icon": "link",
         "title": "Connect GitHub",
-        "description": "OAuth authorization detects branch heads, PR webhooks, and monorepo workspaces instantly."
+        "description": "Choose whether DevFlow can see only your public repositories or your private ones too."
       },
       {
-        "number": "02 / SYNTHESIS",
-        "icon": "auto_fix_high",
-        "title": "Auto-Detect Stack",
-        "description": "DevFlow scans package manifests, Go modules, or Dockerfiles to inject sensible build stages."
+        "title": "Pick a repository",
+        "description": "Choose the branch and a name for your app. DevFlow picks the pipeline from the repo's language, and you can change it."
       },
       {
-        "number": "03 / ISOLATION",
-        "icon": "memory",
-        "title": "Sandboxed Build",
-        "description": "Hermetic microVM runners build OCI images, execute security gates, and generate SBOM artifacts."
+        "title": "Run the build",
+        "description": "Watch each stage and its log live. When Deploy finishes, your app is online."
+      }
+    ],
+    "note": {
+      "title": "Works today with Python apps and any web app that has a Dockerfile.",
+      "text": "Node.js and Go pipelines are on the way. Until then, a Dockerfile covers them."
+    }
+  },
+  "checks": {
+    "title": "Problems stop here, not in production",
+    "description": "Every build goes through the same checks. If one finds something serious, the build stops and nothing new goes online.",
+    "items": [
+      {
+        "title": "Leaked secrets",
+        "description": "Gitleaks searches your git history for passwords, tokens and private keys, including ones you deleted in a later commit."
       },
       {
-        "number": "04 / EDGE INGRESS",
-        "icon": "public",
-        "title": "Live URL & TLS",
-        "description": "Instant custom domain routing with automatic Let's Encrypt certificates and edge DDoS defense."
+        "title": "Risky code",
+        "description": "Semgrep reads your source for insecure patterns. Errors stop the build; warnings are only reported."
+      },
+      {
+        "title": "Vulnerable dependencies",
+        "description": "Trivy checks your packages and the finished image. High and critical vulnerabilities stop the build when a fixed version exists."
+      },
+      {
+        "title": "Apps that don't start",
+        "description": "DevFlow starts your app before publishing it. If it shuts down, you get its own error message in the build log."
       }
     ]
   },
-  "capabilities": {
-    "eyebrow": "Core Infrastructure",
-    "title": "A unified control plane for cloud workloads",
-    "items": [
-      {
-        "id": "pipelines",
-        "icon": "conversion_path",
-        "iconTone": "primary",
-        "tag": "Zero YAML Mode",
-        "title": "Automated Build Pipelines",
-        "description": "No fragile Jenkinsfiles or runaway bash scripts. Multi-stage compilation happens automatically with layer caching for Node, Go, Rust, and Python.",
-        "footer": {
-          "type": "code",
-          "text": "$ devflow detect --manifest=Cargo.toml -> inferred Rust 1.77 musl target"
-        }
-      },
-      {
-        "id": "addons",
-        "icon": "dataset",
-        "iconTone": "secondary",
-        "tag": "Managed Attachments",
-        "title": "One-Click Stateful Add-ons",
-        "description": "Attach PostgreSQL databases, Redis cache clusters, and S3-compatible bucket stores with auto-injected connection credentials and SSL tunnels.",
-        "footer": {
-          "type": "chips",
-          "items": ["PostgreSQL 16", "Redis 7.2", "RabbitMQ", "MinIO S3"]
-        }
-      },
-      {
-        "id": "secrets",
-        "icon": "security",
-        "iconTone": "tertiary",
-        "tag": "Zero-Trust",
-        "title": "Isolated Secrets & Edge Enclaves",
-        "description": "Environment variables are encrypted at rest with hardware-backed keys. Ephemeral preview branch environments deploy with separate sandboxed secrets.",
-        "footer": {
-          "type": "note",
-          "icon": "lock",
-          "text": "AES-256-GCM sealed per tenant workspace"
-        }
-      },
-      {
-        "id": "observability",
-        "icon": "monitoring",
-        "iconTone": "primary",
-        "tag": "Real-Time Streams",
-        "title": "Observability & Replica Scaler",
-        "description": "Live tailing stdout/stderr streams, pod memory alerts, HTTP response distributions, and interactive horizontal pod autoscale steppers.",
-        "footer": {
-          "type": "stats",
-          "left": "p95 response: 24ms",
-          "right": "99.992% uptime"
-        }
-      }
-    ]
-  },
-  "tiers": {
-    "eyebrow": "Tailored Scale",
-    "title": "Solitary Hackers to Global Fleets",
-    "items": [
-      {
-        "id": "individual",
-        "eyebrow": "Individual Tier",
-        "title": "Autonomous Engineers",
-        "price": "$0",
-        "priceNote": "/ free forever",
-        "featured": false,
-        "features": [
-          "Up to 5 live web services & static sites",
-          "Automated Git branch preview builds",
-          "Community shared runner pool",
-          "Single Postgres / Redis dev instance",
-          "3-day build log retention"
-        ],
-        "cta": "Start with Personal Account"
-      },
-      {
-        "id": "team",
-        "eyebrow": "Team & Enterprise",
-        "title": "Engineering Teams",
-        "price": "$49",
-        "priceNote": "/ seat / mo",
-        "featured": true,
-        "badge": "Recommended",
-        "features": [
-          "Unlimited services & VPC peering",
-          "Dedicated Bare-Metal M2 build executors",
-          "SAML/SSO with Okta & Google Workspace",
-          "Granular RBAC, audit logs & approval gates",
-          "90-day interactive log & metric retention"
-        ],
-        "cta": "Setup Company Workspace"
-      }
-    ]
+  "failedBuild": {
+    "title": "When a build fails, you see where and why",
+    "description": "The line stops at the stage that failed, with that stage's log right below it.",
+    "stages": [
+      { "name": "Checkout", "state": "done" },
+      { "name": "Lint", "state": "done" },
+      { "name": "Build", "state": "done" },
+      { "name": "Test", "state": "skipped" },
+      { "name": "Security Scan", "state": "done" },
+      { "name": "Package", "state": "failed" },
+      { "name": "Deploy", "state": "pending" }
+    ],
+    "log": [
+      { "tone": "default", "text": "Starting the app to check that it listens on port 8000..." },
+      { "tone": "muted", "text": "----- output of your app -----" },
+      { "tone": "default", "text": "  | ModuleNotFoundError: No module named 'flask'" },
+      { "tone": "muted", "text": "------------------------------" },
+      { "tone": "default", "text": "The app stopped with exit code 1." },
+      { "tone": "error", "text": "ERROR: The app didn't start, so it was not deployed. Its output above shows why." }
+    ],
+    "caption": "Example: an app whose requirements.txt is missing Flask."
   },
   "faq": {
-    "eyebrow": "Frequently Asked Questions",
-    "title": "Clarity before commitment",
+    "title": "Questions you might have",
     "items": [
       {
         "id": "dockerfile",
-        "question": "Do I need to check in a Dockerfile or YAML config file?",
-        "answer": "No. DevFlow utilizes Cloud Native Buildpacks that infer runtime dependencies, compiler toolchains, and launch binaries automatically. If you already maintain a custom Dockerfile or custom Jenkinsfile, DevFlow respects it automatically.",
-        "defaultOpen": true
+        "question": "Do I need a Dockerfile?",
+        "answer": "Not for a Python app: DevFlow uses its own if your repo doesn't have one. For any other language, add a Dockerfile and choose the Custom Dockerfile pipeline."
       },
       {
-        "id": "own-infra",
-        "question": "Can I run DevFlow on my own AWS or GCP infrastructure?",
-        "answer": "Yes. Through our DevFlow Agent daemon, you can connect your existing EKS, GKE, or bare-metal Kubernetes clusters to use DevFlow as a hosted control plane while workloads stay inside your compliance boundary.",
-        "defaultOpen": true
+        "id": "app-needs",
+        "question": "What does my app need to do?",
+        "answer": "It has to be a web app that keeps running and listens on a port. The default is 8000, and you can change it in the project's settings. Listen on 0.0.0.0, not localhost."
       },
       {
-        "id": "zero-downtime",
-        "question": "How are zero-downtime rolling deploys handled?",
-        "answer": "Every deploy provisions a parallel blue container instance. Ingress traffic is only cut over once synthetic TCP/HTTP readiness probes succeed. If a runtime panic occurs on boot, the previous stable deployment remains active.",
-        "defaultOpen": true
+        "id": "push",
+        "question": "Can it deploy every time I push?",
+        "answer": "Yes. Turn on push builds for the project and every push to its branch starts a build. You can also start builds yourself."
+      },
+      {
+        "id": "failed-deploy",
+        "question": "What happens to my live app if a new build fails?",
+        "answer": "Nothing. The version that is already online keeps running until a new one deploys successfully."
+      },
+      {
+        "id": "take-down",
+        "question": "Can I take my app offline?",
+        "answer": "Yes. Deleting the deployment removes the app from Google Cloud Run, along with its images. Your code on GitHub isn't touched."
       }
     ]
   },
   "cta": {
-    "title": "Ship your first container in under 3 minutes",
-    "description": "No credit card required. Connect GitHub and deploy right now.",
-    "button": "Create New Project"
-  },
-  "footer": {
-    "brand": "DevFlow Platform",
-    "copyright": "© 2025 DevFlow Systems, Inc. All rights reserved.",
-    "links": ["Status: All Systems Operational", "Security & SOC2", "API Reference"]
+    "title": "Put your app online",
+    "description": "Connect GitHub and pick the repository to start with.",
+    "button": "Connect GitHub"
   }
 }

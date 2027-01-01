@@ -1,32 +1,41 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DevFlow — Continuous Delivery &amp; Developer Operations</title>
+    <title>DevFlow: from your code to a live URL</title>
 
-    <!-- Google Fonts: Newsreader (editorial serif), IBM Plex Sans, JetBrains Mono -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Google Fonts: Figtree (everything), JetBrains Mono (logs and code) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
     />
     <!-- Material Symbols Outlined -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400..700,0..1,0&display=block"
     />
 
     <!-- Apply the saved theme before first paint to avoid a flash of the wrong theme -->
     <script>
       (function () {
-        var theme = 'dark';
+        var theme = 'light';
         try {
-          var stored = localStorage.getItem('devflow-theme');
+          var stored = localStorage.getItem('devflow-theme-v2');
           if (stored === 'light' || stored === 'dark') theme = stored;
         } catch (e) {}
         document.documentElement.setAttribute('data-theme', theme);
+
+        // Icons are words until their font arrives: keep them hidden until then.
+        window.addEventListener('load', function () {
+          document.fonts.load("18px 'Material Symbols Outlined'").then(function (fonts) {
+            if (fonts.length) document.documentElement.classList.add('icons-ready');
+          }, function () {});
+        });
       })();
     </script>
   </head>

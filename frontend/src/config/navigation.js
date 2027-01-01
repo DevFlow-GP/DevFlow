@@ -39,9 +39,9 @@ export function safeRedirectPath(path) {
 /** Landing page sections reachable from the top navigation bar. */
 export const LANDING_SECTIONS = [
   { id: 'how-it-works', label: 'How it works' },
-  { id: 'capabilities', label: 'Capabilities' },
-  { id: 'comparison', label: 'Teams' },
-  { id: 'faq', label: 'Docs & FAQ' },
+  { id: 'checks', label: 'Checks' },
+  { id: 'failed-builds', label: 'Failed builds' },
+  { id: 'faq', label: 'FAQ' },
 ];
 
 export const MOBILE_NAV_ITEMS = [

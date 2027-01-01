@@ -28,7 +28,7 @@ export default function JobHeader({ project, build, onRerun, rerunning }) {
           <StatusBadge status={buildStatusKey(build)} />
         </div>
         <h1 className="job-title">
-          Build #{build.number} — <span className="job-title__sub">{project.repo_full_name}</span>
+          Build #{build.number} <span className="job-title__sub">{project.repo_full_name}</span>
         </h1>
         <div className="meta-list">
           {meta.map((item) => (

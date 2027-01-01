@@ -12,7 +12,8 @@
 const STAGE_START = /^\[Pipeline\] \{ \((.+)\)$/;
 const STAGE_END = /^\[Pipeline\] \/\/ stage$/;
 const STAGE_SKIPPED = /^\[DevFlow\] Stage skipped: (.*)$/;
-const NO_STAGE = 'Setup';
+/** Lines outside any stage, e.g. Jenkins' closing "ERROR: ..." and "Finished: ...". */
+export const NO_STAGE = 'Setup';
 
 function toneOf(text) {
   if (/^Finished: SUCCESS/.test(text)) return 'final';
@@ -60,4 +61,18 @@ export function stageStates(stages, build, skipped = {}) {
     else if (last && build.status !== 'success') state = build.status === 'aborted' ? 'aborted' : 'failed';
     return { name, state, reason: skipped[name] ?? null };
   });
+}
+
+/**
+ * Adds the template's stages the build hasn't reached, as 'pending', so the whole
+ * pipeline shows from the start. `allStages` is the catalog's stage list or null.
+ * Left alone when the build finished fine, or ran stages the template doesn't have
+ * (a delete build, or a build from before the template changed).
+ */
+export function withPendingStages(reached, build, allStages) {
+  if (!allStages || build.action === 'delete' || build.status === 'success') return reached;
+  const names = reached.map((stage) => stage.name);
+  if (names.some((name) => !allStages.includes(name))) return reached;
+  const pending = allStages.filter((name) => !names.includes(name));
+  return [...reached, ...pending.map((name) => ({ name, state: 'pending', reason: null }))];
 }

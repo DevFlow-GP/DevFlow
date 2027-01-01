@@ -10,10 +10,11 @@ import useApi from '../hooks/useApi';
 import usePolling from '../hooks/usePolling';
 import { projectRoute } from '../config/navigation';
 import { api } from '../services/api';
-import { parseJenkinsLog, stageStates } from '../utils/jenkinsLog';
+import { parseJenkinsLog, stageStates, withPendingStages } from '../utils/jenkinsLog';
 import { isBuildActive } from '../utils/status';
 
 const POLL_MS = 2500;
+const WHOLE_LOG = 'all';
 
 function BuildView({ project, number }) {
   const navigate = useNavigate();
@@ -28,6 +29,12 @@ function BuildView({ project, number }) {
   const state = usePolling(fetchBuild, { intervalMs: POLL_MS, shouldPoll: (data) => isBuildActive(data?.build) });
 
   const parsed = useMemo(() => parseJenkinsLog(state.data?.log ?? ''), [state.data?.log]);
+
+  // Only to draw the stages still ahead; without it the line shows the ones reached so far.
+  const catalog = useApi(api.getPipelineCatalog);
+
+  // null until the user picks: a failed build then opens on the stage that failed.
+  const [picked, setPicked] = useState(null);
 
   const rerun = async () => {
     setRerunning(true);
@@ -44,26 +51,40 @@ function BuildView({ project, number }) {
 
   return (
     <AsyncContent state={state} loadingLabel={`Loading build #${number}…`}>
-      {({ build, log }) => (
-        <>
-          <JobHeader project={project} build={build} onRerun={rerun} rerunning={rerunning} />
-          <div className="job-body">
-            {rerunError && (
-              <Alert tone="error" icon="error" title="Couldn't start a build">
-                {rerunError}
-              </Alert>
-            )}
-            <StageProgress stages={stageStates(parsed.stages, build, parsed.skipped)} />
-            <LogsPanel
-              lines={parsed.lines}
-              stages={parsed.stages}
-              rawText={log}
-              fileName={`${project.name}-build-${build.number}.log`}
-              live={isBuildActive(build)}
-            />
-          </div>
-        </>
-      )}
+      {({ build, log }) => {
+        const live = isBuildActive(build);
+        const reached = stageStates(parsed.stages, build, parsed.skipped);
+        const stages = withPendingStages(reached, build, catalog.data?.stages);
+        const failedStage = reached.find((stage) => stage.state === 'failed')?.name ?? null;
+        const activeStage = picked === WHOLE_LOG ? null : (picked ?? failedStage);
+        return (
+          <>
+            <JobHeader project={project} build={build} onRerun={rerun} rerunning={rerunning} />
+            <div className="job-body">
+              {rerunError && (
+                <Alert tone="error" icon="error" title="Couldn't start a build">
+                  {rerunError}
+                </Alert>
+              )}
+              <StageProgress
+                stages={stages}
+                live={live}
+                selected={activeStage}
+                onSelect={(name) => setPicked(name === activeStage ? WHOLE_LOG : name)}
+              />
+              <LogsPanel
+                lines={parsed.lines}
+                activeStage={activeStage}
+                failedStage={failedStage}
+                onShowAll={() => setPicked(WHOLE_LOG)}
+                rawText={log}
+                fileName={`${project.name}-build-${build.number}.log`}
+                live={live}
+              />
+            </div>
+          </>
+        );
+      }}
     </AsyncContent>
   );
 }

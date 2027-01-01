@@ -1,9 +1,8 @@
 import Icon from '../ui/Icon';
-import SectionHeader from '../ui/SectionHeader';
 
-function FaqItem({ question, answer, defaultOpen }) {
+function FaqItem({ question, answer }) {
   return (
-    <details className="faq-item" open={defaultOpen}>
+    <details className="faq-item">
       <summary className="faq-item__summary">
         <span>{question}</span>
         <Icon name="expand_more" className="faq-item__chevron" />
@@ -13,12 +12,12 @@ function FaqItem({ question, answer, defaultOpen }) {
   );
 }
 
-export default function FaqSection({ id, eyebrow, title, items }) {
+export default function FaqSection({ id, title, items }) {
   return (
-    <section className="section section--lowest" id={id}>
-      <div className="container container--3xl">
-        <SectionHeader eyebrow={eyebrow} title={title} compact />
-        <div className="faq-list">
+    <section className="landing-section" id={id}>
+      <div className="landing__inner landing-split">
+        <h2 className="landing-section__title">{title}</h2>
+        <div>
           {items.map((item) => (
             <FaqItem key={item.id} {...item} />
           ))}

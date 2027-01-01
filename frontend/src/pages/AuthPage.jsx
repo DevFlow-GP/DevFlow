@@ -5,7 +5,7 @@ import Alert from '../components/ui/Alert';
 import AsyncContent from '../components/ui/AsyncContent';
 import Button from '../components/ui/Button';
 import FormField from '../components/ui/FormField';
-import Icon from '../components/ui/Icon';
+import Logo from '../components/ui/Logo';
 import SegmentedControl from '../components/ui/SegmentedControl';
 import { REDIRECT_PARAM, ROUTES, safeRedirectPath } from '../config/navigation';
 import { useSession } from '../context/SessionContext';
@@ -155,8 +155,7 @@ export default function AuthPage() {
             <div className="auth-card">
               <div className="auth-card__head">
                 <Link to={ROUTES.landing} className="auth-card__brand">
-                  <Icon name="rocket_launch" />
-                  DevFlow
+                  <Logo />
                 </Link>
                 <h1 className="auth-card__title">{copy.headline}</h1>
                 <p className="auth-card__subtitle">{copy.subhead}</p>
