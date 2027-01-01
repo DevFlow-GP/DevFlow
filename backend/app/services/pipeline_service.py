@@ -20,7 +20,7 @@ from app.models.project import Project
 from app.models.user import User
 from app.repositories.project_repository import ProjectRepository
 from app.services.github_service import GitHubService
-from app.services.jenkins_jobs import is_project_job, job_config_xml, job_name
+from app.services.jenkins_jobs import BuildAction, is_project_job, job_config_xml, job_name
 
 
 def clone_credentials_id(user: User) -> str:
@@ -46,15 +46,22 @@ class PipelineService:
         # None when GitHub isn't configured; only private repos need it.
         self._github = github
 
-    async def trigger_build(self, user: User, project_id: uuid.UUID) -> int:
-        """Queue a build of the project's job; returns the Jenkins queue item id."""
+    async def trigger_build(
+        self, user: User, project_id: uuid.UUID, action: BuildAction = "deploy"
+    ) -> int:
+        """Queue a build of the project's job; returns the Jenkins queue item id.
+
+        action="delete" removes the app from Cloud Run instead of building it.
+        """
         project = await self._get(user, project_id)
         # Teammates can watch builds; only the owner can start one.
         if project.owner_id != user.id:
             raise PermissionDeniedError()
         job = await self._ensure_job(project)
         params = self._build_params(project)
-        if project.is_private:
+        if action == "delete":
+            params["ACTION"] = action  # doesn't clone, so it needs no GitHub access
+        elif project.is_private:
             params["GIT_CREDENTIALS_ID"] = await self._push_clone_credentials(user, project)
         try:
             queue_id = await self._jenkins.trigger_build(job, params)
@@ -207,7 +214,7 @@ class PipelineService:
             "APP_NAME": project.name,
             "DEVFLOW_PROJECT_ID": str(project.id),
         }
-        # Unset: the job's defaults apply (the pipeline detects the command; port 8000).
+        # Unset: the job's defaults apply (the pipeline detects the command; port 8000; deploy).
         if project.start_command:
             params["START_COMMAND"] = project.start_command
         if project.port:

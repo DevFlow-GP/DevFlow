@@ -10,6 +10,8 @@ export const STATUS_CONFIG = {
   stopped: { label: 'Stopped', tone: 'neutral', iconTone: 'outline' },
   // Real projects before pipelines and deployments exist.
   not_deployed: { label: 'Not deployed', tone: 'neutral', iconTone: 'outline' },
+  deleting: { label: 'Deleting', tone: 'info', pulse: true },
+  delete_failed: { label: 'Delete failed', tone: 'danger' },
   passing: { label: 'Passing', tone: 'success' },
 
   // Builds. The backend's build "running" becomes "building" (see buildStatusKey).
@@ -31,6 +33,12 @@ export function getStatus(status) {
 /** A build from the API → its STATUS_CONFIG key. */
 export function buildStatusKey(build) {
   return build.status === 'running' ? 'building' : build.status;
+}
+
+/** A project's `deployment` from the API (may be null) → its STATUS_CONFIG key. */
+export function deploymentStatusKey(deployment) {
+  if (!deployment) return 'not_deployed';
+  return deployment.status === 'live' ? 'running' : deployment.status;
 }
 
 export const isBuildActive = (build) => build?.status === 'running';

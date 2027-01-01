@@ -213,7 +213,9 @@ def link_token(message: EmailMessage) -> str:
     return unquote(match.group(1))
 
 
-def make_build(number: int, result: str | None = "SUCCESS") -> JenkinsBuild:
+def make_build(
+    number: int, result: str | None = "SUCCESS", *, action: str = "deploy"
+) -> JenkinsBuild:
     return JenkinsBuild(
         number=number,
         result=result,
@@ -221,6 +223,7 @@ def make_build(number: int, result: str | None = "SUCCESS") -> JenkinsBuild:
         started_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
         duration_ms=0 if result is None else 42_000,
         url=f"http://jenkins.test/job/my-app/{number}/",
+        action=action,
     )
 
 
@@ -258,7 +261,8 @@ class FakeJenkinsClient(JenkinsClient):
     def start(self, queue_id: int, job: str) -> int:
         """An executor picks the queued item up; returns the new build number."""
         number = (self.jobs[job][0].number + 1) if self.jobs[job] else 1
-        self.jobs[job].insert(0, make_build(number, result=None))
+        action = (self.params[queue_id] or {}).get("ACTION", "deploy")
+        self.jobs[job].insert(0, make_build(number, result=None, action=action))
         item = self.queue[queue_id]
         self.queue[queue_id] = JenkinsQueueItem(
             id=item.id, job_path=item.job_path, cancelled=False, build_number=number, why=None

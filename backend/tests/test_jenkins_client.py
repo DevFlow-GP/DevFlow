@@ -144,3 +144,34 @@ async def test_bad_credentials_raise(respond, status: int) -> None:
     respond(lambda request: httpx.Response(status))
     with pytest.raises(JenkinsError):
         await _client().job_exists(JOB)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("actions", "action"),
+    [
+        ([{}, {"parameters": [{"name": "APP_NAME", "value": "delete"}]}], "deploy"),
+        ([{"parameters": [{"name": "ACTION", "value": "deploy"}]}, {}], "deploy"),
+        ([{}, {"parameters": [{"name": "ACTION", "value": "delete"}]}], "delete"),
+    ],
+)
+async def test_builds_know_their_action(respond, actions: list[dict], action: str) -> None:
+    build = {
+        "number": 4,
+        "result": "SUCCESS",
+        "building": False,
+        "timestamp": 1_767_225_600_000,
+        "duration": 1000,
+        "url": f"http://jenkins.test{JOB_URL}4/",
+        "actions": actions,
+    }
+    seen = respond(
+        lambda request: httpx.Response(
+            200, json=build if "/4/" in request.url.path else {"builds": [build]}
+        )
+    )
+    one = await _client().get_build(JOB, 4)
+    many = await _client().list_builds(JOB, limit=5)
+    assert one is not None and many is not None
+    assert one.action == many[0].action == action
+    assert all("actions[parameters[name,value]]" in r.url.params["tree"] for r in seen)

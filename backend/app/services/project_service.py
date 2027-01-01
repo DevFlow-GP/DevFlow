@@ -4,10 +4,12 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import (
+    AccountHasDeploymentsError,
     AppError,
     JenkinsJobExistsError,
     JenkinsUnavailableError,
     PermissionDeniedError,
+    ProjectDeployedError,
     ProjectAlreadyExistsError,
     ProjectNameTakenError,
     ProjectNotFoundError,
@@ -125,6 +127,9 @@ class ProjectService:
             payload.pipeline if payload.pipeline not in (None, project.pipeline) else None
         )
         if new_name is not None:
+            # The Cloud Run service and images are named after the app.
+            if project.deployment is not None:
+                raise ProjectDeployedError("rename")
             taken_by = await self._projects.get_by_name(new_name)
             if taken_by is not None and taken_by.id != project.id:
                 raise ProjectNameTakenError(new_name)
@@ -159,9 +164,26 @@ class ProjectService:
         github: GitHubService | None,
     ) -> None:
         project = await self._get_owned(user, project_id)
+        # Its Jenkins job is what takes the app offline, so that has to happen first.
+        if project.deployment is not None:
+            raise ProjectDeployedError("delete")
         await self._remove_webhook(user, project, github)
         await self._delete_job(project)
         await self._projects.delete(project)
+
+    async def prepare_account_deletion(self, user: User, github: GitHubService | None) -> None:
+        """Remove what the user's projects have on GitHub and Jenkins, while the
+        user's GitHub token still works. Refuses if any of their apps is deployed.
+
+        A Jenkins job left behind would block its app name for everyone.
+        """
+        projects = await self._projects.list_owned(user.id)
+        deployed = [project.name for project in projects if project.deployment is not None]
+        if deployed:
+            raise AccountHasDeploymentsError(deployed)
+        for project in projects:
+            await self._remove_webhook(user, project, github)
+            await self._delete_job(project)
 
     # --- builds on push -----------------------------------------------------------
 
@@ -179,10 +201,6 @@ class ProjectService:
         project.webhook_id = None
         return await self._projects.save(project)
 
-    async def remove_webhooks_of(self, user: User, github: GitHubService | None) -> None:
-        """For account deletion, while the user's GitHub token still works."""
-        for project in await self._projects.list_owned_with_webhook(user.id):
-            await self._remove_webhook(user, project, github)
 
     async def _add_webhook(self, owner: User, project: Project, github: GitHubService) -> Project:
         project.webhook_id = await github.put_push_webhook(

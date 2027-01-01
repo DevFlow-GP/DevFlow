@@ -1343,6 +1343,11 @@ summary::-webkit-details-marker {
 .check-card:hover {
   background: var(--color-surface-container);
 }
+.check-card.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.check-card.is-disabled:hover { background: var(--color-surface-bright); }
 .check-card__title {
   font-size: 12px;
   line-height: 16px;

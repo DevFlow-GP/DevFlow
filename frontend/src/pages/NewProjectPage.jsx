@@ -26,7 +26,7 @@ export default function NewProjectPage() {
           <h1 className="subheader__title">Provision New Workload</h1>
         </div>
         <span className="subheader__meta">
-          Cluster: <strong>{workspace?.cluster ?? '…'}</strong>
+          Cluster: <strong>{workspace?.cluster ?? 'Coming soon'}</strong>
         </span>
       </SubHeader>
 

@@ -3,6 +3,7 @@ import AppLayout from './components/layout/AppLayout';
 import RequireAuth from './components/layout/RequireAuth';
 import AuthPage from './pages/AuthPage';
 import BuildPage from './pages/BuildPage';
+import DeploymentsPage from './pages/DeploymentsPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import GitHubIntegrationPage from './pages/GitHubIntegrationPage';
 import LandingPage from './pages/LandingPage';
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="projects/new" element={<NewProjectPage />} />
           <Route path="projects/:projectId" element={<ProjectPage />} />
           <Route path="projects/:projectId/builds/:number" element={<BuildPage />} />
+          <Route path="deployments" element={<DeploymentsPage />} />
           <Route path="integrations/github" element={<GitHubIntegrationPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>

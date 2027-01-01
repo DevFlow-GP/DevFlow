@@ -39,8 +39,8 @@ function GitHubNotice({ title, message }) {
  * starts its first build, and opens the project page to follow it.
  *
  * Pipelines, stages and the language → pipeline mapping come from GET /pipelines.
- * Environment and modules are mock options and aren't saved: the backend has no
- * field for them until deploys exist.
+ * Environment, modules and pasted code are coming soon: they're shown but turned
+ * off, and not sent, because the backend has no fields for them yet.
  */
 export default function NewProjectForm({ options }) {
   const navigate = useNavigate();
@@ -57,9 +57,7 @@ export default function NewProjectForm({ options }) {
   const [pipelineEdited, setPipelineEdited] = useState(false);
   const [startCommand, setStartCommand] = useState('');
   const [port, setPort] = useState('');
-  const [modules, setModules] = useState(
-    () => new Set(options.modules.filter((module) => module.enabled).map((module) => module.id)),
-  );
+  const [modules, setModules] = useState(() => new Set()); // nothing selected while they're turned off
   const [pipelineView, setPipelineView] = useState('standard');
 
   const [repos, setRepos] = useState({ loading: true, items: [], hasMore: false, error: null });
@@ -181,7 +179,7 @@ export default function NewProjectForm({ options }) {
         branch,
         pipeline,
         startCommand: usesStartCommand ? startCommand.trim() || undefined : undefined,
-        port: usesStartCommand && port ? Number(port) : undefined,
+        port: port ? Number(port) : undefined,
       });
     } catch (error) {
       setSubmitError(error.message);
@@ -204,7 +202,7 @@ export default function NewProjectForm({ options }) {
   let notice = null;
   if (source === 'paste') {
     notice = (
-      <Alert icon="info" title="Not available yet">
+      <Alert icon="info" title="Coming soon">
         The build pipeline checks the code out of a Git repository, so pasted code can&apos;t be built yet. Link a
         GitHub repository instead.
       </Alert>
@@ -304,7 +302,7 @@ export default function NewProjectForm({ options }) {
       <div className="action-bar">
         <div className="action-bar__inner">
           <div className="action-bar__note">
-            Creates the project and starts its first build. Deploys aren&apos;t connected yet.
+            Creates the project and starts its first build, which deploys the app if every stage passes.
           </div>
           <div className="action-bar__actions">
             <Button variant="ghost" to={ROUTES.projects}>

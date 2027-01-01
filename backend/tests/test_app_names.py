@@ -57,7 +57,7 @@ async def _get(client: AsyncClient, token: str, project: dict) -> dict:
         ("My_Shop.v2", "my-shop-v2"),
         ("--weird--", "weird"),
         ("___", "app"),
-        ("a" * 80, "a" * 63),
+        ("a" * 80, "a" * 45),
     ],
 )
 def test_to_app_name(text: str, name: str) -> None:
@@ -76,12 +76,20 @@ async def test_default_name_is_made_from_the_repo_name(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["Website", "my shop", "-shop", "shop-", "a" * 64, "shop.v2"])
+@pytest.mark.parametrize("name", ["Website", "my shop", "-shop", "shop-", "a" * 46, "shop.v2", "shop\n"])
 async def test_invalid_app_names_are_rejected(
     client: AsyncClient, jenkins: FakeJenkinsClient, fake_github: FakeGitHubClient, name: str
 ) -> None:
     token = await _user(client, fake_github)
     assert (await _create(client, token, name=name)).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_longest_allowed_app_name(
+    client: AsyncClient, jenkins: FakeJenkinsClient, fake_github: FakeGitHubClient
+) -> None:
+    token = await _user(client, fake_github)
+    assert (await _create(client, token, name="a" * 45)).status_code == 201
 
 
 @pytest.mark.asyncio

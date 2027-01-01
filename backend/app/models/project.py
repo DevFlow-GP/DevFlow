@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
+    from app.models.deployment import Deployment
     from app.models.team import Team
     from app.models.user import User
 
@@ -28,8 +29,8 @@ class Project(UUIDPrimaryKeyMixin, Base):
     __table_args__ = (UniqueConstraint("owner_id", "github_repo_id"),)
 
     # The app name: unique across DevFlow, because it names the project's
-    # Jenkins job, its image tag and (once deploys exist) its hostname.
-    # A DNS label: lowercase letters, digits and '-', at most 63 characters.
+    # Jenkins job, its image and its Cloud Run service. Lowercase letters, digits
+    # and '-'; new names have at most 45 characters (see app/schemas/project.py).
     name: Mapped[str] = mapped_column(String(63), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     repo_url: Mapped[str | None] = mapped_column(String(2048))
@@ -65,6 +66,11 @@ class Project(UUIDPrimaryKeyMixin, Base):
 
     owner: Mapped["User"] = relationship(back_populates="owned_projects")
     team: Mapped["Team | None"] = relationship(back_populates="projects")
+    # Loaded with the project, because async sessions can't load it later.
+    # passive_deletes: leave the row alone, so the database refuses to delete a deployed project.
+    deployment: Mapped["Deployment | None"] = relationship(
+        lazy="selectin", passive_deletes="all"
+    )
 
     @property
     def push_builds(self) -> bool:

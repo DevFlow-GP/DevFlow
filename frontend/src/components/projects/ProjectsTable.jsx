@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DataTable from '../ui/DataTable';
 import Icon from '../ui/Icon';
+import LiveUrl from '../ui/LiveUrl';
 import StatusBadge from '../ui/StatusBadge';
 import { projectRoute } from '../../config/navigation';
 import { api } from '../../services/api';
@@ -36,10 +37,7 @@ function LastBuildStatus({ project }) {
   return <StatusBadge status={status} />;
 }
 
-/**
- * Projects from GET /projects. Live URLs arrive with deployments; until then
- * every project shows "Not deployed yet".
- */
+/** Projects from GET /projects. */
 const COLUMNS = [
   {
     key: 'project',
@@ -73,7 +71,12 @@ const COLUMNS = [
   {
     key: 'url',
     header: 'Live URL',
-    render: () => <span className="text-placeholder">Not deployed yet</span>,
+    render: ({ deployment }) =>
+      deployment?.url ? (
+        <LiveUrl url={deployment.url} />
+      ) : (
+        <span className="text-placeholder">{deployment ? 'Failed to start' : 'Not deployed yet'}</span>
+      ),
   },
   {
     key: 'created',

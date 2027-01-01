@@ -40,11 +40,15 @@ export default function JobHeader({ project, build, onRerun, rerunning }) {
       </div>
 
       <div className="button-row">
-        <Button size="xs" variant="outline" icon="replay" onClick={onRerun} disabled={rerunning}>
-          {rerunning ? 'Starting…' : 'Re-run build'}
-        </Button>
-        <Button size="xs" variant="ghost" icon="open_in_new" href={build.url} target="_blank" rel="noreferrer">
-          Open in Jenkins
+        {/* Not for a delete build: Re-run starts a normal build, which would deploy the app again. */}
+        {build.action !== 'delete' && (
+          <Button size="xs" variant="outline" icon="replay" onClick={onRerun} disabled={rerunning}>
+            {rerunning ? 'Starting…' : 'Re-run build'}
+          </Button>
+        )}
+        {/* Coming soon: Jenkins has no public address yet, so a link to build.url wouldn't open. */}
+        <Button size="xs" variant="ghost" icon="open_in_new" disabled>
+          Open in Jenkins (soon)
         </Button>
       </div>
     </SubHeader>

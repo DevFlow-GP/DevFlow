@@ -4,6 +4,7 @@ from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.deployment import Deployment
 from app.models.project import Project
 from app.models.team import user_teams
 
@@ -27,6 +28,20 @@ class ProjectRepository:
             .order_by(Project.created_at.desc())
         )
         return list(result)
+
+    async def list_deployed(self, user_id: uuid.UUID) -> list[Project]:
+        """Visible projects that have a deployment, most recently changed first."""
+        result = await self._session.scalars(
+            select(Project)
+            .join(Project.deployment)
+            .where(_visible_to(user_id))
+            .order_by(Deployment.updated_at.desc())
+        )
+        return list(result)
+
+    async def get(self, project_id: uuid.UUID) -> Project | None:
+        """Any user's project: only for callers that aren't a signed-in user."""
+        return await self._session.get(Project, project_id)
 
     async def get_visible(
         self,
@@ -66,10 +81,8 @@ class ProjectRepository:
         )
         return [(project_id, owner_id) for project_id, owner_id in rows]
 
-    async def list_owned_with_webhook(self, owner_id: uuid.UUID) -> list[Project]:
-        result = await self._session.scalars(
-            select(Project).where(Project.owner_id == owner_id, Project.webhook_id.is_not(None))
-        )
+    async def list_owned(self, owner_id: uuid.UUID) -> list[Project]:
+        result = await self._session.scalars(select(Project).where(Project.owner_id == owner_id))
         return list(result)
 
     async def is_webhook_shared(self, project: Project) -> bool:

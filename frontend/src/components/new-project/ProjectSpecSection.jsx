@@ -4,7 +4,7 @@ import Select from '../ui/Select';
 import FormSection from './FormSection';
 import { APP_NAME_MAX_LENGTH, APP_NAME_RULES } from '../../utils/appName';
 
-/** `nameError` replaces the hint when the name breaks the rules. `domain` is null until deploys exist. */
+/** `nameError` replaces the hint when the name breaks the rules. `domain` may be null. */
 export default function ProjectSpecSection({
   name,
   onNameChange,
@@ -38,11 +38,12 @@ export default function ProjectSpecSection({
             onChange={(event) => onNameChange(event.target.value)}
           />
         </FormField>
-        <FormField label="Target Environment" htmlFor={environmentId} hint="Not saved yet: deploys aren't connected.">
+        <FormField label="Target Environment" htmlFor={environmentId} hint="Coming soon. For now, every app goes to the same environment.">
           <Select
             id={environmentId}
             options={environments}
             value={environment}
+            disabled
             onChange={(event) => onEnvironmentChange(event.target.value)}
           />
         </FormField>

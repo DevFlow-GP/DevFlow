@@ -13,6 +13,7 @@ router = APIRouter(prefix="/projects/{project_id}/builds", tags=["builds"])
 def _to_schema(build: JenkinsBuild) -> Build:
     return Build(
         number=build.number,
+        action=build.action,
         status="running" if build.result is None else build.result.lower(),
         started_at=build.started_at,
         duration_ms=build.duration_ms,

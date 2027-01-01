@@ -14,17 +14,22 @@ pipeline_templates/user_apps/pipeline_config.groovy):
     DEVFLOW_PROJECT_ID  projects.id, for reporting back to DevFlow
     START_COMMAND       how the container starts the app (else detected)
     PORT                port the app listens on (else 8000)
+    ACTION              "deploy", or "delete" to remove the app from Cloud Run and its images
 
-Planned, once deploys and stored runs exist: DEPLOY_ENV, DEVFLOW_RUN_ID,
+Planned: DEPLOY_ENV, DEVFLOW_RUN_ID,
 DEVFLOW_MODULES.
 """
 
 import uuid
+from typing import Literal
 from xml.sax.saxutils import escape
 
 from app.models.project import Pipeline, Project
 
 JOBS_ROOT = "user-apps"
+
+# What a build does: the ACTION parameter.
+BuildAction = Literal["deploy", "delete"]
 
 # GitHub's `language` for a repository -> the template that builds it.
 LANGUAGE_PIPELINES = {
@@ -43,6 +48,7 @@ JOB_PARAMETERS: list[tuple[str, str]] = [
     ("DEVFLOW_PROJECT_ID", ""),
     ("START_COMMAND", ""),
     ("PORT", "8000"),
+    ("ACTION", "deploy"),
 ]
 
 

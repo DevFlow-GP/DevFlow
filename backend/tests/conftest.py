@@ -20,6 +20,7 @@ os.environ["GITHUB_WEBHOOK_SECRET"] = "test-only-webhook-secret-32-bytes-long"
 os.environ["JENKINS_URL"] = ""
 os.environ["JENKINS_USER"] = ""
 os.environ["JENKINS_TOKEN"] = ""
+os.environ["DEVFLOW_API_TOKEN"] = "test-only-deployment-report-token"
 os.environ["JTE_TEMPLATE_URL"] = ""
 os.environ["APPS_DOMAIN"] = ""
 

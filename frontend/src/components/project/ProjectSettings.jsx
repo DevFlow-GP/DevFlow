@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Alert from '../ui/Alert';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
@@ -53,6 +53,9 @@ export default function ProjectSettings({ project, onSaved }) {
     };
   }, [project.repo_full_name, project.branch]);
 
+  // The backend refuses both: the app would stay online with nothing managing it.
+  const deployed = Boolean(project.deployment);
+
   const trimmedName = name.trim();
   const nameError = trimmedName && !isValidAppName(trimmedName) ? APP_NAME_RULES : null;
   const usesStartCommand = project.pipeline !== 'dockerfile';
@@ -63,7 +66,7 @@ export default function ProjectSettings({ project, onSaved }) {
   if (usesStartCommand && startCommand.trim() !== (project.start_command ?? '')) {
     changed.start_command = startCommand.trim() || null;
   }
-  if (usesStartCommand && (port ? Number(port) : null) !== (project.port ?? null)) {
+  if ((port ? Number(port) : null) !== (project.port ?? null)) {
     changed.port = port ? Number(port) : null;
   }
   const dirty = Object.keys(changed).length > 0;
@@ -127,6 +130,8 @@ export default function ProjectSettings({ project, onSaved }) {
           hint={
             nameError ? (
               <span className="text-error">{nameError}</span>
+            ) : deployed ? (
+              "Can't be changed while the app is deployed."
             ) : (
               'Unique across DevFlow. Renaming also renames the Jenkins job; a name already in use is refused.'
             )
@@ -137,6 +142,7 @@ export default function ProjectSettings({ project, onSaved }) {
             className="input input--mono"
             value={name}
             maxLength={APP_NAME_MAX_LENGTH}
+            disabled={deployed}
             autoCapitalize="off"
             spellCheck={false}
             aria-invalid={Boolean(nameError)}
@@ -147,35 +153,33 @@ export default function ProjectSettings({ project, onSaved }) {
           <Select id={branchId} options={branches} value={branch} onChange={(e) => setBranch(e.target.value)} />
         </FormField>
         {usesStartCommand && (
-          <>
-            <FormField
-              label="Start command"
-              htmlFor={startId}
-              hint="Used when the repo has no Dockerfile. Empty: the Procfile's web: line, else main.py or app.py."
-            >
-              <input
-                id={startId}
-                className="input input--mono"
-                placeholder="uvicorn main:app --host 0.0.0.0 --port $PORT"
-                maxLength={1000}
-                value={startCommand}
-                onChange={(e) => setStartCommand(e.target.value)}
-              />
-            </FormField>
-            <FormField label="Port" htmlFor={portId} hint="Empty: 8000.">
-              <input
-                id={portId}
-                type="number"
-                className="input input--mono"
-                placeholder="8000"
-                min={1}
-                max={65535}
-                value={port}
-                onChange={(e) => setPort(e.target.value)}
-              />
-            </FormField>
-          </>
+          <FormField
+            label="Start command"
+            htmlFor={startId}
+            hint="Used when the repo has no Dockerfile. Empty: the Procfile's web: line, else main.py or app.py."
+          >
+            <input
+              id={startId}
+              className="input input--mono"
+              placeholder="uvicorn main:app --host 0.0.0.0 --port $PORT"
+              maxLength={1000}
+              value={startCommand}
+              onChange={(e) => setStartCommand(e.target.value)}
+            />
+          </FormField>
         )}
+        <FormField label="Port" htmlFor={portId} hint="Empty: 8000.">
+          <input
+            id={portId}
+            type="number"
+            className="input input--mono"
+            placeholder="8000"
+            min={1}
+            max={65535}
+            value={port}
+            onChange={(e) => setPort(e.target.value)}
+          />
+        </FormField>
         <FormField label="Jenkins job" hint="Created by DevFlow on the first build and named after the app.">
           <code>{project.jenkins_job ?? 'Not created yet'}</code>
         </FormField>
@@ -211,11 +215,23 @@ export default function ProjectSettings({ project, onSaved }) {
         <div>
           <div className="danger-zone__title">Delete this project</div>
           <p className="text-muted danger-zone__text">
-            Removes the project from DevFlow and deletes its Jenkins job with its build history. The GitHub repository
-            isn&apos;t touched.
+            {deployed ? (
+              <>
+                The app is still deployed. Delete it on the{' '}
+                <Link to={ROUTES.deployments} className="link-btn link-btn--primary">
+                  Deployments
+                </Link>{' '}
+                page first.
+              </>
+            ) : (
+              <>
+                Removes the project from DevFlow and deletes its Jenkins job with its build history. The GitHub
+                repository isn&apos;t touched.
+              </>
+            )}
           </p>
         </div>
-        <Button variant="danger" icon="delete" onClick={() => setConfirmOpen(true)}>
+        <Button variant="danger" icon="delete" onClick={() => setConfirmOpen(true)} disabled={deployed}>
           Delete project
         </Button>
       </div>

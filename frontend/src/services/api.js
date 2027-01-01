@@ -6,7 +6,7 @@
  *   everything it already supports;
  * - static JSON in /public/api for page copy the backend doesn't serve (landing
  *   page, auth page copy, and the New Project form's environment and module
- *   options, which have no backend support yet).
+ *   options, which are coming soon).
  */
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '');
@@ -212,12 +212,18 @@ export const api = {
    */
   getPipelineCatalog: () => request('GET', '/pipelines'),
 
+  // Deployments (apps on Cloud Run)
+  /** [{ project_id, project_name, owner_id, status, url, last_deploy_failed, deployed_at, ... }] */
+  getDeployments: () => request('GET', '/deployments'),
+  /** Starts the Jenkins build that takes the app offline. Resolves with { queue_id }. */
+  deleteDeployment: (projectId) => request('DELETE', `/projects/${projectId}/deployment`),
+
   // Builds (Jenkins). A trigger is queued first: poll the queue item for the build number.
   /** Resolves with { queue_id }. */
   triggerBuild: (projectId) => request('POST', `/projects/${projectId}/builds`),
   /** { queue_id, state: queued | started | cancelled, build_number, reason }. 404 once Jenkins forgets it. */
   getQueuedBuild: (projectId, queueId) => request('GET', `/projects/${projectId}/builds/queue/${queueId}`),
-  /** Newest first: [{ number, status, started_at, duration_ms, url }]. */
+  /** Newest first: [{ number, action: deploy | delete, status, started_at, duration_ms, url }]. */
   listBuilds: (projectId, { limit = 20 } = {}) => request('GET', `/projects/${projectId}/builds?limit=${limit}`),
   getBuild: (projectId, number) => request('GET', `/projects/${projectId}/builds/${number}`),
   /** The console output so far, as plain text. */
@@ -239,7 +245,7 @@ export const api = {
 
   // Mock data (not served by the backend yet)
   getLandingContent: () => getMock(MOCK_ENDPOINTS.landing),
-  /** { environments, modules }: shown on the New Project form, not saved yet. */
+  /** { environments, modules }: shown on the New Project form, turned off until the backend supports them. */
   getNewProjectOptions: () => getMock(MOCK_ENDPOINTS.newProject),
   getAuthContent: () => getMock(MOCK_ENDPOINTS.auth),
 };

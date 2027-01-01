@@ -6,15 +6,17 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.project import Pipeline
+from app.schemas.deployment import DeploymentResponse
 from app.schemas.github import validate_branch_name
 
 # "owner/repo" using GitHub's allowed characters. Validated strictly because it
 # is interpolated into the GitHub API URL.
 REPO_FULL_NAME_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
-# The app name: a DNS label, because it becomes the app's hostname. Also a valid
-# Jenkins job name and Docker tag, and safe in Jenkins API URLs.
-APP_NAME_PATTERN = r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
-APP_NAME_MAX_LENGTH = 63
+# The app name: a DNS label, because it becomes part of the app's address. Also a valid
+# Jenkins job name and image name, and safe in Jenkins API URLs. Cloud Run allows 49
+# characters, and the pipeline adds "app-" in front.
+APP_NAME_PATTERN = r"^[a-z0-9](?:[a-z0-9-]{0,43}[a-z0-9])?$"
+APP_NAME_MAX_LENGTH = 45
 APP_NAME_ERROR = (
     "Use lowercase letters, digits and '-' (not at the start or end), "
     f"at most {APP_NAME_MAX_LENGTH} characters"
@@ -29,7 +31,7 @@ def to_app_name(text: str) -> str:
 
 
 def validate_app_name(value: str) -> str:
-    if not re.match(APP_NAME_PATTERN, value):
+    if not re.fullmatch(APP_NAME_PATTERN, value):
         raise ValueError(APP_NAME_ERROR)
     return value
 
@@ -143,6 +145,8 @@ class ProjectResponse(BaseModel):
     port: int | None
     # Whether a push to `branch` starts a build.
     push_builds: bool
+    # The running app; None when it isn't deployed.
+    deployment: DeploymentResponse | None
     owner_id: uuid.UUID
     team_id: uuid.UUID | None
     created_at: datetime

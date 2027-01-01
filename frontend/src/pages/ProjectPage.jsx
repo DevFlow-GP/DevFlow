@@ -3,14 +3,13 @@ import { useLocation, useParams } from 'react-router-dom';
 import Page from '../components/layout/Page';
 import PageHeader from '../components/layout/PageHeader';
 import BuildHistory from '../components/project/BuildHistory';
+import DeploymentCard from '../components/project/DeploymentCard';
 import ProjectSettings from '../components/project/ProjectSettings';
 import ProjectSideNav from '../components/project/ProjectSideNav';
 import QueuedBuildBanner from '../components/project/QueuedBuildBanner';
 import Alert from '../components/ui/Alert';
 import AsyncContent from '../components/ui/AsyncContent';
 import Button from '../components/ui/Button';
-import Card from '../components/ui/Card';
-import EmptyState from '../components/ui/EmptyState';
 import Icon from '../components/ui/Icon';
 import MetricCard from '../components/ui/MetricCard';
 import usePolling from '../hooks/usePolling';
@@ -70,6 +69,22 @@ function ProjectOverview({ project: initialProject }) {
   });
   const hasActiveBuild = Boolean(builds.data?.some(isBuildActive));
   useEffect(() => setBuildActive(hasActiveBuild), [hasActiveBuild]);
+
+  // A finished build may have deployed or deleted the app, so load its address again.
+  const finishedBuild = builds.data?.find((build) => !isBuildActive(build))?.number;
+  useEffect(() => {
+    if (!finishedBuild) return undefined;
+    let cancelled = false;
+    api
+      .getProject(project.id)
+      .then(({ deployment }) => {
+        if (!cancelled) setProject((current) => ({ ...current, deployment }));
+      })
+      .catch(() => {}); // keep showing what we had
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, finishedBuild]);
 
   const runBuild = async () => {
     setTriggering(true);
@@ -142,6 +157,8 @@ function ProjectOverview({ project: initialProject }) {
 
           {builds.data && <BuildMetrics project={project} builds={builds.data} />}
 
+          <DeploymentCard deployment={project.deployment} />
+
           <div className="card card--clip" id="builds">
             <div className="card__header">
               <h3 className="panel-title panel-title--flush">Build history</h3>
@@ -155,14 +172,6 @@ function ProjectOverview({ project: initialProject }) {
               {(rows) => <BuildHistory projectId={project.id} builds={rows} />}
             </AsyncContent>
           </div>
-
-          <Card padding="lg">
-            <EmptyState
-              icon="rocket_launch"
-              title="Not deployed yet"
-              description="Live URL, traffic, resources and replicas appear here once the pipeline's deploy stage is connected."
-            />
-          </Card>
 
           <ProjectSettings project={project} onSaved={onSaved} />
         </div>

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.services.jenkins_jobs import BuildAction
+
 # Jenkins' result, lowercased; "running" while Jenkins reports no result yet.
 BuildStatus = Literal["running", "success", "failure", "unstable", "aborted", "not_built"]
 
@@ -24,6 +26,8 @@ class QueuedBuild(BaseModel):
 
 class Build(BaseModel):
     number: int
+    # "delete": the build took the app offline instead of building it.
+    action: BuildAction
     status: BuildStatus
     started_at: datetime
     # 0 while running.

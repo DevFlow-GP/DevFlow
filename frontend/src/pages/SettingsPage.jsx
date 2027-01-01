@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Page from '../components/layout/Page';
 import PageHeader from '../components/layout/PageHeader';
 import WorkspaceSideNav from '../components/projects/WorkspaceSideNav';
@@ -235,6 +235,11 @@ function DeleteAccountCard() {
         <div className="danger-zone__title">Delete account</div>
         <p className="text-muted danger-zone__text">
           Deletes your account and your projects, revokes GitHub access, and deletes your company if you're its only member.
+          If you have deployed apps, delete them on the{' '}
+          <Link to={ROUTES.deployments} className="link-btn link-btn--primary">
+            Deployments
+          </Link>{' '}
+          page first.
         </p>
       </div>
       <Button variant="danger" icon="delete_forever" onClick={() => setOpen(true)}>

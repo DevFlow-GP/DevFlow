@@ -2,6 +2,7 @@ export const ROUTES = {
   landing: '/',
   projects: '/projects',
   newProject: '/projects/new',
+  deployments: '/deployments',
   signUp: '/auth',
   signIn: '/auth?mode=signin',
   forgotPassword: '/forgot-password',
@@ -27,9 +28,12 @@ export function signInRedirect(path) {
   return `${ROUTES.signIn}&${REDIRECT_PARAM}=${encodeURIComponent(path)}`;
 }
 
-/** Only follow same-app paths ("/projects"), never absolute or protocol-relative URLs. */
+/**
+ * Only follow same-app paths ("/projects"), never absolute or protocol-relative URLs.
+ * Browsers read "\" as "/" and skip tabs and line breaks, so "/\evil.com" is refused too.
+ */
 export function safeRedirectPath(path) {
-  return path && path.startsWith('/') && !path.startsWith('//') ? path : null;
+  return path && path.startsWith('/') && !path.startsWith('//') && !/[\\\t\r\n]/.test(path) ? path : null;
 }
 
 /** Landing page sections reachable from the top navigation bar. */
@@ -55,7 +59,7 @@ export const MOBILE_NAV_ITEMS = [
 export const WORKSPACE_NAV = {
   main: [
     { label: 'Projects', icon: 'conversion_path', to: ROUTES.projects },
-    { label: 'Deployments', icon: 'rocket_launch', soon: true },
+    { label: 'Deployments', icon: 'rocket_launch', to: ROUTES.deployments },
     { label: 'Infrastructure', icon: 'dns', soon: true },
     { label: 'Observability', icon: 'monitoring', soon: true },
     { label: 'GitHub', icon: 'link', to: ROUTES.githubIntegration },

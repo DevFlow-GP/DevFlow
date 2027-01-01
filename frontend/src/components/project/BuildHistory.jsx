@@ -22,6 +22,7 @@ export default function BuildHistory({ projectId, builds }) {
         <span className={cx(build === builds[0] ? 'text-primary' : 'text-on-surface')}>
           #{build.number}
           {build === builds[0] && ' (Latest)'}
+          {build.action === 'delete' && ' · Delete'}
         </span>
       ),
     },

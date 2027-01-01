@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 import httpx
 
 _TIMEOUT = httpx.Timeout(10.0)
-_BUILD_FIELDS = "number,result,building,timestamp,duration,url"
+_BUILD_FIELDS = "number,result,building,timestamp,duration,url,actions[parameters[name,value]]"
 # Jenkins' global credentials store (Credentials plugin), default domain.
 _CREDENTIALS_STORE = "/credentials/store/system/domain/_"
 
@@ -34,6 +34,8 @@ class JenkinsBuild:
     started_at: datetime
     duration_ms: int
     url: str
+    # The build's ACTION parameter: "deploy" or "delete".
+    action: str = "deploy"
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> "JenkinsBuild":
@@ -44,6 +46,7 @@ class JenkinsBuild:
             started_at=datetime.fromtimestamp(data["timestamp"] / 1000, tz=timezone.utc),
             duration_ms=data.get("duration", 0),
             url=data["url"],
+            action=_action(data),
         )
 
 
@@ -57,6 +60,15 @@ class JenkinsQueueItem:
     build_number: int | None
     # Jenkins' reason for waiting, e.g. "Waiting for next available executor".
     why: str | None
+
+
+def _action(build: dict[str, Any]) -> str:
+    """Builds from before the ACTION parameter existed were all deploys."""
+    for entry in build.get("actions", []):  # Jenkins mixes in empty objects
+        for parameter in entry.get("parameters", []):
+            if parameter.get("name") == "ACTION" and parameter.get("value") == "delete":
+                return "delete"
+    return "deploy"
 
 
 def job_path(job: str) -> str:

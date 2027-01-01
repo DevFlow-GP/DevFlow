@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     jenkins_user: str | None = None
     jenkins_token: str | None = None
 
+    # Shared with Jenkins, which uses it to report deploys (POST /internal/deployments).
+    # Optional: without it those reports are refused, and apps show as not deployed.
+    devflow_api_token: str | None = Field(default=None, min_length=32)
+
     # The JTE template user-app builds run (pipeline_templates/user_apps/Jenkinsfile),
     # read for the stages the New Project form shows. Optional: without it the
     # form says the stages couldn't be loaded.
@@ -74,6 +78,7 @@ class Settings(BaseSettings):
         "jenkins_url",
         "jenkins_user",
         "jenkins_token",
+        "devflow_api_token",
         "jte_template_url",
         "apps_domain",
         "smtp_host",

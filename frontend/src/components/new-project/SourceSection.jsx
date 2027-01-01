@@ -6,7 +6,7 @@ import FormSection from './FormSection';
 
 const SOURCE_OPTIONS = [
   { value: 'github', label: 'Link GitHub Repo' },
-  { value: 'paste', label: 'Paste Code Directly' },
+  { value: 'paste', label: 'Paste Code Directly', badge: 'Soon' },
 ];
 
 /**
@@ -88,6 +88,7 @@ export default function SourceSection({
             rows={6}
             spellCheck={false}
             value={code}
+            disabled
             onChange={(event) => onCodeChange(event.target.value)}
           />
         </FormField>

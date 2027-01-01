@@ -6,8 +6,8 @@ import FormSection from './FormSection';
 
 /**
  * The pipeline (JTE template) that builds the project, from GET /pipelines.
- * Start command and port only apply when DevFlow writes the Dockerfile, so
- * they're hidden for the "own Dockerfile" pipeline.
+ * The start command only applies when DevFlow writes the Dockerfile, so it's
+ * hidden for the "own Dockerfile" pipeline.
  */
 export default function FrameworkSection({
   pipelines,
@@ -54,24 +54,26 @@ export default function FrameworkSection({
           <span>{selected.description}</span>
         </div>
       )}
-      {selected && selected.id !== 'dockerfile' && (
+      {selected && (
         <div className="form-grid form-grid--3">
-          <FormField
-            label="Start command (optional)"
-            htmlFor={startId}
-            className="form-grid__span-2"
-            hint="Used when the repo has no Dockerfile. Empty: the Procfile's web: line, else main.py or app.py."
-          >
-            <input
-              id={startId}
-              type="text"
-              className="input input--mono"
-              placeholder="uvicorn main:app --host 0.0.0.0 --port $PORT"
-              maxLength={1000}
-              value={startCommand}
-              onChange={(event) => onStartCommandChange(event.target.value)}
-            />
-          </FormField>
+          {selected.id !== 'dockerfile' && (
+            <FormField
+              label="Start command (optional)"
+              htmlFor={startId}
+              className="form-grid__span-2"
+              hint="Used when the repo has no Dockerfile. Empty: the Procfile's web: line, else main.py or app.py."
+            >
+              <input
+                id={startId}
+                type="text"
+                className="input input--mono"
+                placeholder="uvicorn main:app --host 0.0.0.0 --port $PORT"
+                maxLength={1000}
+                value={startCommand}
+                onChange={(event) => onStartCommandChange(event.target.value)}
+              />
+            </FormField>
+          )}
           <FormField label="Port (optional)" htmlFor={portId} hint="The port the app listens on. Default 8000.">
             <input
               id={portId}

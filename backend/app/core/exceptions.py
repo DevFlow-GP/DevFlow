@@ -167,6 +167,52 @@ class BuildNotFoundError(AppError):
         super().__init__("Build not found")
 
 
+class NotDeployedError(AppError):
+    status_code = 404
+
+    def __init__(self) -> None:
+        super().__init__("This project isn't deployed")
+
+
+class ProjectDeployedError(AppError):
+    """Changing the project now would leave its app online with nothing managing it."""
+
+    status_code = 409
+
+    def __init__(self, change: str) -> None:
+        super().__init__(f"Delete this project's deployment before you {change} it")
+
+
+class AccountHasDeploymentsError(AppError):
+    status_code = 409
+
+    def __init__(self, names: list[str]) -> None:
+        super().__init__(
+            f"Delete your deployments before deleting your account: {', '.join(sorted(names))}"
+        )
+
+
+class DeploymentReportsNotConfiguredError(AppError):
+    status_code = 503
+
+    def __init__(self) -> None:
+        super().__init__("Deployment reports are not configured on this server")
+
+
+class InvalidReportTokenError(AppError):
+    status_code = 401
+
+    def __init__(self) -> None:
+        super().__init__("Invalid token")
+
+
+class InvalidDeploymentUrlError(AppError):
+    status_code = 422
+
+    def __init__(self) -> None:
+        super().__init__("The address isn't this project's Cloud Run address")
+
+
 class ProjectNotFoundError(AppError):
     status_code = 404
 
