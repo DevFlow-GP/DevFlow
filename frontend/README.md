@@ -1,12 +1,19 @@
 # DevFlow Frontend
 
-React + Vite implementation of the DevFlow prototype.
+The DevFlow website, built with React and Vite. Live at <https://app.devflow.website>.
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build in dist/
 ```
+
+It needs the [backend](../backend/README.md) running on `http://localhost:8000`. To use another
+address, copy `.env.example` to `.env.local`.
+
+The `Dockerfile` serves the build with nginx. The image isn't tied to one server: `set-api-url.sh`
+writes `API_BASE_URL` into the files when the container starts. To publish a new version, see
+[Publish the website](https://github.com/DevFlow-GP/infra/blob/main/Ansible/README.md#publish-the-website).
 
 ## Routes
 
@@ -19,8 +26,9 @@ npm run build    # production build in dist/
 | `/verify-email?token=…`                | Confirm the email address (link from the email)           |       |
 | `/projects`                            | Projects list; a row opens the project                    | yes   |
 | `/projects/new`                        | New project form; creates the project and starts a build  | yes   |
-| `/projects/:projectId`                 | Project: Run build, build history, settings               | yes   |
+| `/projects/:projectId`                 | Project: live address, Run build, history, settings       | yes   |
 | `/projects/:projectId/builds/:number`  | One build: stages and live console log                    | yes   |
+| `/deployments`                         | Apps that are online, with Delete                         | yes   |
 | `/integrations/github`                 | Connect GitHub                                            | yes   |
 | `/settings`                            | Account: profile, email verification, password, delete    | yes   |
 
@@ -29,6 +37,13 @@ npm run build    # production build in dist/
 Builds are polled while they run (`hooks/usePolling.js`): the project page every 3 s,
 the build page every 2.5 s. Stages are read from Jenkins' `[Pipeline]` markers in the
 log (`utils/jenkinsLog.js`) until the backend exposes them.
+
+## Unfinished features
+
+Planned features stay visible, but turned off and labelled "Soon": target environment, add-on
+modules and pasted code on the New Project form, the Node.js and Go pipelines, traffic and resource
+numbers on the project page, "Open in Jenkins", and some menu items. Menu items are marked with
+`soon: true` in `config/navigation.js`.
 
 ## Structure
 
@@ -44,8 +59,8 @@ src/
   components/
     ui/                Reusable primitives (Button, Card, DataTable, Modal, …)
     layout/            Navbar, mobile nav, side nav, page shells
-    landing/ projects/ project/ new-project/ job/ auth/   Feature components
-    dashboard/         Deployment widgets, unused until deployments exist
+    landing/ projects/ project/ new-project/ job/ integrations/ auth/   Feature components
+    dashboard/         Traffic, resource and replica widgets, unused until we have that data
   pages/               One file per screen
 ```
 

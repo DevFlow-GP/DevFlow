@@ -1,10 +1,10 @@
 # DevFlow
 
-DevSecOps platform for connecting GitHub repositories, selecting deployment templates, and deploying Dockerized apps through Jenkins pipelines with built-in security scanning.
+DevSecOps platform for connecting GitHub repositories, selecting deployment templates, and deploying them to Google Cloud Run through Jenkins pipelines with built-in security scanning. Live at <https://app.devflow.website>.
 
 This is the backend: a FastAPI service backed by PostgreSQL. It talks to GitHub (OAuth, repos,
 branches) and to Jenkins, where the pipelines defined in the
-[JTE repository](https://github.com/ucouldcallmeEL/JTE) run the builds.
+[JTE repository](https://github.com/DevFlow-GP/JTE) run the builds.
 
 - [How it fits together](#how-it-fits-together)
 - [Code layout](#code-layout)
@@ -27,7 +27,8 @@ branches) and to Jenkins, where the pipelines defined in the
                                                      ▼            ▼
                                                   GitHub      Jenkins (:8080) running JTE templates
                                                                   │
-                                                                  └─ clones the project's repo and runs the pipeline
+                                                                  └─ clones the project's repo, runs the pipeline, deploys
+                                                                     to Cloud Run and reports the address back to the API
 ```
 
 1. A user signs up and links GitHub.
@@ -37,6 +38,7 @@ branches) and to Jenkins, where the pipelines defined in the
    (`user-apps/<pipeline>/<app name>`). Every build runs it **with the project's repo and
    branch as parameters**. The JTE pipeline then checks out that repo and builds it.
 4. DevFlow doesn't store build state. Every build read goes to Jenkins, which is the source of truth.
+5. After a deploy, the build [reports the app's address](#deployments) to DevFlow, which stores it.
 
 ## Code layout
 
@@ -90,20 +92,22 @@ Projects are created from GitHub repositories, so GitHub is needed for anything 
 
 ### Jenkins
 
-Jenkins comes from the JTE repository's Docker Compose file, which builds a Jenkins LTS image with
-Python and Docker installed:
+Jenkins runs in a local k3s cluster, set up with one command from the
+[infra repository](https://github.com/DevFlow-GP/infra/blob/main/Ansible/README.md#run-it-on-your-computer).
+It comes with the folders, credentials and a `devflow-bot` user with a token.
 
-    cd ../../JTE
-    docker compose up -d --build     # http://localhost:8080, data in the jte_jenkins_home volume
+1. Make it reachable on `http://localhost:8080`:
+   `kubectl --context devflow-local -n jenkins port-forward svc/jenkins 8080:8080`
+2. Set `JENKINS_URL=http://localhost:8080`, `JENKINS_USER=devflow-bot` and `JENKINS_TOKEN`
+   (`jenkins_bot_token` in the infra repo's `secrets/jenkins.yml`) in `.env`.
+3. Check the connection with the [smoke test](#manual-check-against-a-real-jenkins).
 
-Then:
+That Jenkins reports deploys to the backend **inside** the cluster. An app you deploy from a backend
+on your own computer works, but shows as not deployed there. To test deployments on the website,
+run it in the cluster too.
 
-1. Log in. On a fresh volume, the first password is printed by
-   `docker compose exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword`.
-2. Create an API token: your user → Security → API Token → Add new Token. To build private
-   repos, this user also needs the Credentials Create and Update permissions (an admin has them).
-3. Set `JENKINS_URL=http://localhost:8080`, `JENKINS_USER` and `JENKINS_TOKEN` in `.env`.
-4. Check the connection with the [smoke test](#manual-check-against-a-real-jenkins).
+Builds really deploy, to the same Google project as the live website. Start your test apps' names
+with `local-`, so they can't overwrite a live app.
 
 > `docker-compose.yml` here doesn't pass the `GITHUB_*` or `JENKINS_*` variables to the `api`
 > container yet. Run the API with `uvicorn` to use GitHub and builds. Inside that container,
@@ -126,6 +130,9 @@ All settings come from environment variables or `.env` (see `app/core/config.py`
 | `GITHUB_TOKEN_ENCRYPTION_KEY` | unset | Fernet key that encrypts stored GitHub tokens |
 | `GITHUB_WEBHOOK_URL`, `GITHUB_WEBHOOK_SECRET` | unset | [Builds on push](#builds-on-push): the public URL GitHub calls, and the secret (at least 32 characters) that signs the calls. Without them builds are started by hand |
 | `JENKINS_URL`, `JENKINS_USER`, `JENKINS_TOKEN` | unset | Jenkins API token (not the password). Without them the build endpoints return `503` |
+| `DEVFLOW_API_TOKEN` | unset | At least 32 characters. Jenkins sends it when it [reports a deploy](#deployments); the same value as its credential `devflow-api-token`. Without it reports get `503` |
+| `JTE_TEMPLATE_URL` | unset | The pipeline template, read for the stages the New Project form shows |
+| `APPS_DOMAIN` | unset | For addresses like `<app name>.<domain>`, which don't exist yet. Leave it empty |
 | `EMAIL_BACKEND` | `console` | `console` prints emails to the API log; `smtp` sends them |
 | `EMAIL_FROM`, `SMTP_*` | | SMTP server for `EMAIL_BACKEND=smtp` |
 | `EMAIL_VERIFICATION_EXPIRE_HOURS` | `24` | |
@@ -151,7 +158,7 @@ curl -s $API/github/connection -H "$AUTH"                   # → {"connected": 
 
 # 3. Create a project from a repository (pipeline is picked from the repo's language)
 PROJECT=$(curl -s -X POST $API/projects -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"repo_full_name":"ucouldcallmeEL/py-simple","branch":"main"}' | jq -r .id)
+  -d '{"repo_full_name":"ucouldcallmeEL/py-simple","branch":"main","name":"local-py-simple"}' | jq -r .id)
 
 # 4. Trigger a build → {"queue_id": 42}. The first one creates the project's Jenkins job.
 curl -s -X POST $API/projects/$PROJECT/builds -H "$AUTH"
@@ -162,6 +169,12 @@ curl -s $API/projects/$PROJECT/builds/queue/42 -H "$AUTH"
 # 6. Poll the build until status is no longer "running", then read the log
 curl -s $API/projects/$PROJECT/builds/7 -H "$AUTH"
 curl -s $API/projects/$PROJECT/builds/7/log -H "$AUTH"
+
+# 7. When the build succeeded, the project has the app's address
+curl -s $API/projects/$PROJECT -H "$AUTH" | jq -r .deployment.url
+
+# 8. Take the app offline → {"queue_id": 43}
+curl -s -X DELETE $API/projects/$PROJECT/deployment -H "$AUTH"
 ```
 
 ## API reference
@@ -187,7 +200,7 @@ exact schemas.
 - `GET /auth/me`: needs `Authorization: Bearer <access_token>`.
 - `GET /session`: same auth. Returns what the app shell shows: `user` (`name`, `initials`, `email`)
   and `workspace` (`slug`, `name`, `initials`, `cluster`), or `workspace: null` without a company.
-  `slug` is generated from the company name; `cluster` is always `null` until deployments exist.
+  `slug` is generated from the company name; `cluster` is always `null`.
 
 Emailed links open the frontend at `/verify-email?token=...` and `/reset-password?token=...`;
 those pages POST the token to the endpoints above. With `EMAIL_BACKEND=console` (the default)
@@ -199,8 +212,9 @@ emails are printed to the API log instead of being sent.
   unverified and gets a verification link; the old address is notified.
 - `POST /users/me/password`: `current_password`, `new_password`. Signs out every session and
   returns a fresh token.
-- `DELETE /users/me`: body `{"password": ...}`. Deletes the account and its projects, revokes
-  GitHub access, and deletes the company if you're its only member.
+- `DELETE /users/me`: body `{"password": ...}`. Deletes the account, its projects and their Jenkins
+  jobs, revokes GitHub access, and deletes the company if you're its only member. `409` while any of
+  your apps is deployed.
 
 Changing or resetting the password invalidates every access token issued before it.
 
@@ -225,13 +239,15 @@ team's. Only the owner can change, delete or build one.
 
 | Endpoint | Parameters | Returns |
 |---|---|---|
-| `POST /projects` | `repo_full_name` (`owner/repo`); optional `name` and `description` (default to GitHub's), optional `branch` (defaults to the repo's default branch), optional `pipeline` (defaults from the repo's language) | `201` + project. Checks on GitHub that the repo and branch exist and you can access them. Doesn't touch Jenkins. |
+| `POST /projects` | `repo_full_name` (`owner/repo`); optional `name` ([app name](#app-names)) and `description` (default to GitHub's), optional `branch` (defaults to the repo's default branch), optional `pipeline` (defaults from the repo's language), optional `start_command` and `port` (default: detected, and 8000) | `201` + project. Checks on GitHub that the repo and branch exist and you can access them. Doesn't touch Jenkins. |
 | `GET /projects` | | List of projects |
 | `GET /projects/{id}` | | Project |
-| `PATCH /projects/{id}` | any of `name`, `description` (`null` clears it), `branch` (checked on GitHub), `pipeline` | Updated project. A new `pipeline` deletes the old Jenkins job; the next build creates the new one. |
-| `DELETE /projects/{id}` | | `204`. Also deletes the project's Jenkins job, if DevFlow created it, and its GitHub webhook. |
+| `PATCH /projects/{id}` | any of `name`, `description` (`null` clears it), `branch` (checked on GitHub), `pipeline`, `start_command`, `port` (`null` clears either) | Updated project. `409` for a new `name` while the app is deployed. A new `pipeline` deletes the old Jenkins job; the next build creates the new one. |
+| `DELETE /projects/{id}` | | `204`. Also deletes the project's Jenkins job, if DevFlow created it, and its GitHub webhook. `409` while the app is deployed. |
 | `PUT /projects/{id}/push-builds` | | Project with `push_builds: true`. Adds the webhook to the repo, or repairs it. `403` if you aren't an admin of the repo, `503` if not configured. |
 | `DELETE /projects/{id}/push-builds` | | Project with `push_builds: false` |
+| `DELETE /projects/{id}/deployment` | | `202 {queue_id}`. Takes the app offline, see [Deployments](#deployments) |
+| `GET /pipelines` | | What the New Project form offers: the pipelines and whether each is `supported`, the template's stages, and the default pipeline per language |
 
 A project looks like:
 
@@ -240,8 +256,14 @@ A project looks like:
   "id": "…uuid…", "name": "py-simple", "description": null,
   "repo_url": "https://github.com/ucouldcallmeEL/py-simple", "repo_full_name": "ucouldcallmeEL/py-simple",
   "default_branch": "main", "branch": "main", "is_private": false,
-  "pipeline": "python", "jenkins_job": "user-apps/python/hello-world",
-  "push_builds": true, "owner_id": "…uuid…", "team_id": "…uuid…", "created_at": "2026-11-18T10:00:00Z"
+  "pipeline": "python", "jenkins_job": "user-apps/python/py-simple",
+  "start_command": null, "port": null, "push_builds": true,
+  "deployment": {
+    "status": "live", "url": "https://app-py-simple-xxxx.a.run.app", "image": "…/user-apps/py-simple:98ce0fd",
+    "build_number": 7, "last_deploy_failed": false,
+    "deployed_at": "2026-11-18T10:05:00Z", "updated_at": "2026-11-18T10:05:00Z"
+  },
+  "owner_id": "…uuid…", "team_id": "…uuid…", "created_at": "2026-11-18T10:00:00Z"
 }
 ```
 
@@ -251,6 +273,17 @@ TypeScript → `node`, Go → `go`, anything else (or none) → `dockerfile`. It
 
 `jenkins_job` is read-only: the full name of the job DevFlow created for the project
 (`user-apps/<pipeline>/<app name>`), or `null` until the first build.
+
+`deployment` is `null` when the app isn't deployed.
+
+#### App names
+
+A project's `name` is its app name: lowercase letters, digits and `-`, at most 45 characters, and
+unique across all users. It names the Jenkins job, the image and the Cloud Run service
+(`app-<name>`; Cloud Run allows 49 characters).
+
+Only Python and Dockerfile projects can be built today. `node` and `go` are listed as not
+`supported`: their pipelines aren't finished.
 
 ### Builds (needs a token)
 
@@ -275,12 +308,45 @@ Jenkins forgets queue items a few minutes after they start. After that the queue
 **Build**:
 
 ```json
-{ "number": 7, "status": "running", "started_at": "2026-11-18T10:00:00Z", "duration_ms": 0,
+{ "number": 7, "action": "deploy", "status": "running", "started_at": "2026-11-18T10:00:00Z", "duration_ms": 0,
   "url": "http://localhost:8080/job/user-apps/job/python/job/<app name>/7/" }
 ```
 
+`action` is `deploy`, or `delete` for a build that took the app offline.
 `status` is `running`, `success`, `failure`, `unstable`, `aborted` or `not_built`. `duration_ms` is
 `0` while it's running.
+
+### Deployments
+
+An app runs on Google Cloud Run, as one service per project. DevFlow keeps one row per deployed
+project, filled in by what Jenkins reports. The row is gone once the app is deleted.
+
+| Endpoint | Auth | Returns |
+|---|---|---|
+| `GET /deployments` | user token | Your and your team's deployed apps, most recently changed first: the `deployment` fields plus `project_id`, `project_name` and `owner_id` |
+| `DELETE /projects/{id}/deployment` | user token, owner only | `202 {queue_id}`. Starts a build with `ACTION=delete`, which removes the Cloud Run service and the app's images. The project stays, and its next build deploys it again. `404` if it isn't deployed |
+| `POST /internal/deployments` | `Bearer <DEVFLOW_API_TOKEN>` | `204`. Called by Jenkins only, after every deploy or delete, whether or not it worked |
+
+| `status` | Meaning |
+|---|---|
+| `live` | Running at `url`. If `last_deploy_failed` is `true`, a newer version failed and the older one is still online |
+| `failed` | No version has ever started |
+| `deleting` | The delete build is queued or running |
+| `delete_failed` | The delete build failed. Delete it again |
+
+A report from Jenkins looks like this. `url` and `image` are sent only for a successful deploy:
+
+```json
+{ "project_id": "…uuid…", "action": "deploy", "result": "success", "build_number": 7,
+  "url": "https://app-py-simple-xxxx.a.run.app", "image": "…/user-apps/py-simple:98ce0fd" }
+```
+
+This is a contract with the JTE repo's `report_deployment` step, so change both together. `url` must
+be the project's own Cloud Run address (`422` otherwise), so a leaked token can't put another link
+on a user's page.
+
+A deleted project would leave its app online with nobody managing it. That's why renaming or
+deleting a project, and deleting an account, are refused until the app is deleted.
 
 ### Builds on push
 
@@ -309,11 +375,11 @@ carries `Retry-After` (seconds). Request validation errors are FastAPI's standar
 | Status | Meaning (examples) |
 |---|---|
 | `400` | Invalid or expired verification / password reset link |
-| `401` | Missing, invalid or expired token; wrong email or password |
+| `401` | Missing, invalid or expired token; wrong email or password; wrong token in a Jenkins report |
 | `403` | Not allowed: not the project owner, wrong role, wrong current password, inactive account |
-| `404` | Project or build not found (also returned for projects you can't see) |
-| `409` | Conflict: email taken, GitHub not connected or needs reconnecting (also when building a private repo with a revoked token), project already exists for this repo |
-| `422` | Repo or branch not found / not accessible |
+| `404` | Project or build not found (also returned for projects you can't see); the project isn't deployed |
+| `409` | Conflict: email taken, GitHub not connected or needs reconnecting (also when building a private repo with a revoked token), project already exists for this repo, app name taken, app still deployed |
+| `422` | Repo or branch not found / not accessible; a report with an address that isn't the project's |
 | `429` | Too many attempts, see [rate limits](#rate-limits) |
 | `502` | GitHub or Jenkins couldn't be reached, or Jenkins rejected DevFlow's credentials |
 | `503` | GitHub or Jenkins isn't configured on this server; Jenkins has no folder for the project's pipeline (`user-apps/<pipeline>`) |
@@ -324,7 +390,7 @@ carries `Retry-After` (seconds). Request validation errors are FastAPI's standar
 
 DevFlow creates and owns one job per project, named `user-apps/<pipeline>/<app name>`
 (`app/services/jenkins_jobs.py`). The app name is the project's `name`: a DNS label, unique across
-all users, because it also names the image and (later) the hostname. The job's description
+all users, because it also names the image and the Cloud Run service. The job's description
 carries `[devflow-project:<project id>]`, which is how DevFlow tells its jobs from hand-made ones.
 
 - **Created** on the project's first build, from `job_config_xml(project)`: a JTE ad-hoc pipeline
@@ -337,15 +403,15 @@ carries `[devflow-project:<project id>]`, which is how DevFlow tells its jobs fr
   id (created before app names) is renamed on its next build.
 - **Replaced** when the project's `pipeline` changes: the old job is deleted and `jenkins_job`
   is cleared; the next build creates the job in the new folder.
-- **Deleted** with the project.
+- **Deleted** with the project or its owner's account.
 
 Creating a project checks that Jenkins has no other job with the name, but goes ahead if Jenkins is
 down; the first build checks again. Deleting is best effort: a Jenkins outage is logged and doesn't
 block changing or deleting the project. DevFlow only ever renames or deletes its own jobs.
 
 **Prerequisite:** the folders `user-apps/python`, `user-apps/node`, `user-apps/go` and
-`user-apps/dockerfile` must exist on Jenkins, each loading its JTE template. DevFlow doesn't create
-folders. Building a project whose folder is missing returns `503` ("Jenkins isn't set up for go
+`user-apps/dockerfile` must exist on Jenkins, each loading its JTE template. The infra repo creates
+them; DevFlow doesn't. Building a project whose folder is missing returns `503` ("Jenkins isn't set up for go
 projects yet") and creates nothing.
 
 ### Contract with the JTE jobs
@@ -357,18 +423,19 @@ Every DevFlow job is a **parameterized** pipeline that accepts:
 | `GIT_REPO_URL` | `https://github.com/<repo_full_name>.git` | JTE `git_checkout` step |
 | `GIT_BRANCH` | the project's `branch` | JTE `git_checkout` step |
 | `GIT_CREDENTIALS_ID` | private repos only: `devflow-github-<owner user id>` | JTE `git_checkout` step, to authenticate the clone |
-| `APP_NAME` | the project's `name` | image tag (`package_image`); later the Helm release and hostname |
-| `DEVFLOW_PROJECT_ID` | the project's id | reports back to DevFlow (`devflow_api`, not implemented yet) |
+| `ACTION` | `delete` only to take the app offline; otherwise left at its default, `deploy` | the template: a delete runs only `cloud_run_delete` |
+| `APP_NAME` | the project's `name` | image name and Cloud Run service (`app-<name>`) |
+| `DEVFLOW_PROJECT_ID` | the project's id | `report_deployment`, to tell DevFlow which project it deployed |
 | `START_COMMAND` | only when set on the project | the default Dockerfile's `CMD`; else detected from the repo |
-| `PORT` | only when set on the project | the default Dockerfile; else 8000 |
+| `PORT` | only when set on the project | the default Dockerfile, the start check and Cloud Run; else 8000 |
 
-Planned once deploys and stored runs exist: `DEPLOY_ENV`, `DEVFLOW_RUN_ID`, `DEVFLOW_MODULES`.
+Planned: `DEPLOY_ENV`, `DEVFLOW_RUN_ID`, `DEVFLOW_MODULES`.
 The same list is in the JTE repo's `pipeline_templates/user_apps/pipeline_config.groovy`.
 
 The jobs live under the `user-apps` folder in Jenkins. That folder (and its `python`, `node`,
 `go`, ... subfolders) loads pipeline configuration from `pipeline_templates/user_apps` in the JTE
-repository. The template's stages decide what a build does: checkout, install dependencies,
-test, scan, package, deploy.
+repository. The template's stages decide what a build does: Checkout, Lint, Build, Test,
+Security Scan, Package, Deploy.
 
 ### What happens on `POST /projects/{id}/builds`
 
@@ -428,6 +495,9 @@ unreachable, rejects the credentials (`401`/`403`), or answers unexpectedly. The
 | `get_console_text(job, number)` | `job`, `number` | console output as a string | `GET {job}/{number}/consoleText` |
 | `put_credentials(credential_id, *, username, password, description)` | credential id and its username/password | nothing; creates the credential or replaces it | `POST /credentials/store/system/domain/_/credential/{id}/config.xml`, falling back to `.../createCredentials` if it doesn't exist |
 | `job_exists(job)` | `job` | `True`, or `False` on `404` | `GET {job}/api/json?tree=name` |
+| `get_job_description(job)` | `job` | the description (`""` if empty), or `None` if the job doesn't exist | `GET {job}/api/json?tree=description` |
+| `update_job_config(job, config_xml)` | `job`, `config_xml` | nothing; replaces the job's config | `POST {job}/config.xml` |
+| `rename_job(job, new_name)` | `job`; `new_name`: in the same folder | nothing; the builds keep their history | `POST {job}/confirmRename?newName=...` |
 | `create_job(job, config_xml)` | `job`: full name; `config_xml`: the job's `config.xml` | `True` (also when the job already exists, so racing first builds both succeed); `False` if the parent folder is missing | `POST {parent}/createItem?name=<last segment>` (`application/xml`) |
 | `delete_job(job)` | `job` | nothing; a job that's already gone counts as deleted | `POST {job}/doDelete` (`200` or a redirect) |
 | `job_path(job)` (function) | `job` | URL path; `"team/my app"` → `/job/team/job/my%20app/` | |
@@ -441,7 +511,7 @@ The business rules around builds. Methods take the current `User` and a `project
 
 | Method | Rules |
 |---|---|
-| `trigger_build(user, project_id)` | Owner only. Creates the project's job if needed (`_ensure_job`), then sends the project's repo and branch as parameters, plus the owner's clone credential for a private repo. Returns the queue id. |
+| `trigger_build(user, project_id, action="deploy")` | Owner only. `action="delete"` takes the app offline instead. Creates the project's job if needed (`_ensure_job`), then sends the project's repo and branch as parameters, plus the owner's clone credential for a private repo. Returns the queue id. |
 | `get_queued_build(user, project_id, queue_id)` | Visible to teammates. Queue ids are global on Jenkins, so it returns `404` for an item that belongs to another job. |
 | `list_builds(user, project_id, *, limit)` | Visible to teammates. `[]` before the first build or when the job was deleted on Jenkins. |
 | `get_build(user, project_id, number)` | Visible to teammates. |
@@ -493,6 +563,9 @@ finishes, then prints recent builds and the console log. Run it from this folder
     python -m scripts.jenkins_smoke user-apps/python/py-test owner/repo [branch] # another repo/branch
     python -m scripts.jenkins_smoke MY-APP --plain                              # job without parameters
 
+It sends no `APP_NAME`, so a `user-apps` build stops with an error at Package. That's expected: the
+script only checks the connection, and nothing is deployed.
+
 For a private repo, set `GITHUB_LOGIN` and `GITHUB_TOKEN` (a token that can read the repo, e.g. a
 fine-grained PAT with *Contents: read*). The script stores them as the Jenkins credential
 `devflow-smoke-test` and passes its id, the same way DevFlow does:
@@ -517,9 +590,12 @@ fine-grained PAT with *Contents: read*). The script stores them as the Jenkins c
   user's `devflow-github-*` credential from Jenkins. The token in it is revoked on GitHub, so it no
   longer works.
 - **Build history in DevFlow:** builds aren't stored; everything is read live from Jenkins.
-  (`models/pipeline_run.py` exists for this.)
-- **Deployments, scans, templates, monitoring:** `api/`, `services/` and
-  `integrations/` have empty placeholder modules for these. They aren't routed yet.
-- **Frontend:** it uses the auth, session, GitHub and project endpoints, but not the build
-  endpoints. The dashboard and job details pages still show mock data.
-- **Docker Compose:** the `api` service doesn't get the `GITHUB_*` or `JENKINS_*` variables.
+- **Scan results:** scans run in every build and can stop it, but the results are only in the build
+  log.
+- **Scans, templates, monitoring:** `api/`, `services/`, `models/` and `integrations/` have empty
+  placeholder modules for these.
+- **Environment variables, secrets and databases** for user apps.
+- **Emails on the live website:** it runs with `EMAIL_BACKEND=console`, so password reset and
+  verification links only appear in the API log.
+- **Docker Compose:** the `api` service doesn't get the `GITHUB_*`, `JENKINS_*` or
+  `DEVFLOW_API_TOKEN` variables.
