@@ -595,7 +595,5 @@ fine-grained PAT with *Contents: read*). The script stores them as the Jenkins c
 - **Scans, templates, monitoring:** `api/`, `services/`, `models/` and `integrations/` have empty
   placeholder modules for these.
 - **Environment variables, secrets and databases** for user apps.
-- **Emails on the live website:** it runs with `EMAIL_BACKEND=console`, so password reset and
-  verification links only appear in the API log.
 - **Docker Compose:** the `api` service doesn't get the `GITHUB_*`, `JENKINS_*` or
   `DEVFLOW_API_TOKEN` variables.
